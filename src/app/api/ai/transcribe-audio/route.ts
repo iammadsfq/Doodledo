@@ -1,0 +1,24 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { requireActiveChild } from "@/lib/auth/require-child";
+import { transcribeChildAudio } from "@/lib/ai/gemini";
+
+const bodySchema = z.object({
+  audioBase64: z.string().min(10),
+  mimeType: z.string().default("audio/webm"),
+});
+
+export async function POST(request: Request) {
+  const child = await requireActiveChild();
+  if (!child) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  try {
+    const { audioBase64, mimeType } = bodySchema.parse(await request.json());
+    const transcript = await transcribeChildAudio(audioBase64, mimeType);
+    return NextResponse.json({ transcript });
+  } catch {
+    return NextResponse.json({ error: "Audio transcription failed" }, { status: 400 });
+  }
+}
