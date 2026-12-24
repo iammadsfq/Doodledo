@@ -1,0 +1,21 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="390" height="844" viewBox="0 0 390 844" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="1ee590d6-3c73-4854-9128-0c4e42e6bde0" clip-path="url(#clip0_0_29)">
+<path id="Vector" d="M390 0H0V844H390V0Z" fill="#4A6A9C"/>
+<g id="Vector_2">
+<path d="M20 0V640ZM78 0V640ZM136 0V640ZM194 0V640ZM252 0V640ZM310 0V640ZM368 0V640Z" fill="black"/>
+<path d="M20 0V640M78 0V640M136 0V640M194 0V640M252 0V640M310 0V640M368 0V640" stroke-width="14" stroke="#42608F"/>
+</g>
+<path id="Vector_3" d="M400 640H-10V854H400V640Z" fill="#A8663A" stroke-width="6" stroke="#3A2316"/>
+<path id="Vector_4" d="M400 622H-10V642H400V622Z" fill="#6B3D22" stroke-width="5" stroke="#3A2316"/>
+<g id="Vector_5">
+<path d="M0 690H150ZM190 690H390ZM40 740H250ZM300 740H390ZM0 790H110ZM160 790H390Z" fill="black"/>
+<path d="M0 690H150M190 690H390M40 740H250M300 740H390M0 790H110M160 790H390" stroke-width="5" stroke-linecap="round" stroke="#8A5029"/>
+</g>
+<path id="Vector_6" opacity="0.28" d="M390 0H0V844H390V0Z" fill="#1B2747"/>
+</g>
+<defs>
+<clipPath id="clip0_0_29">
+<rect width="390" height="844" fill="white"/>
+</clipPath>
+</defs>
+</svg>

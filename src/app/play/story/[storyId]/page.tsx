@@ -2,8 +2,6 @@
 
 import Link from "next/link";
 import { use, useCallback, useEffect, useMemo, useState } from "react";
-import { Mic, MicOff, Volume2, Lock, ArrowRight, RotateCcw } from "lucide-react";
-import { PlayHeader } from "@/components/play/PlayHeader";
 import { CharacterSprite } from "@/components/play/CharacterSprite";
 import { SpeechStatusBar } from "@/components/play/SpeechStatusBar";
 import { useSpeechRecognition } from "@/components/play/useSpeechRecognition";
@@ -15,6 +13,14 @@ import type {
   StoryChapter,
   WordEvalResult,
 } from "@/types/doodledo";
+
+const CHAPTER_STAGE_LABELS: Record<number, string> = {
+  1: "Orientasi",
+  2: "Petualangan",
+  3: "Tantangan",
+  4: "Puncak",
+  5: "Penutup",
+};
 
 export default function StoryChapterPage({
   params,
@@ -30,6 +36,7 @@ export default function StoryChapterPage({
     wordResults: WordEvalResult[];
   } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [showKeyboardFallback, setShowKeyboardFallback] = useState(false);
   const [manualText, setManualText] = useState("");
   const [animState, setAnimState] = useState<CharacterAnimState>("idle");
 
@@ -40,9 +47,11 @@ export default function StoryChapterPage({
     setStory(data.story);
     const chapters = data.story.chapters ?? [];
     const activeIdx = chapters.findIndex(
-      (c) => c.status === "active" || c.status === "read_passed",
+      (c) => c.status === "active" || c.status === "read_passed"
     );
-    setChapterIndex(activeIdx >= 0 ? activeIdx : Math.max(0, chapters.length - 1));
+    setChapterIndex(
+      activeIdx >= 0 ? activeIdx : Math.max(0, chapters.length - 1)
+    );
   }, [storyId]);
 
   useEffect(() => {
@@ -98,17 +107,17 @@ export default function StoryChapterPage({
               ? {
                   ...prev,
                   chapters: prev.chapters?.map((c) =>
-                    c.id === data.chapter.id ? data.chapter : c,
+                    c.id === data.chapter.id ? data.chapter : c
                   ),
                 }
-              : prev,
+              : prev
           );
         }
       } finally {
         setSaving(false);
       }
     },
-    [chapter],
+    [chapter]
   );
 
   const stt = useSpeechRecognition({
@@ -130,8 +139,17 @@ export default function StoryChapterPage({
 
   if (!story || !chapter) {
     return (
-      <div className="flex flex-1 items-center justify-center text-sm text-zinc-500">
-        Loading...
+      <div className="relative flex flex-1 items-center justify-center bg-[#2e4a7d]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/assets/kid/story-room-bg.svg"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+        />
+        <div className="relative z-10 rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-6 py-4 font-display text-[24px] text-[#3a2316] shadow-[0_6px_0_#3a2316]">
+          Memuat cerita...
+        </div>
       </div>
     );
   }
@@ -145,227 +163,309 @@ export default function StoryChapterPage({
   const missedCount =
     evalResult?.wordResults.filter((w) => w.status === "missed").length ?? 0;
 
-  return (
-    <div className="flex flex-1 flex-col">
-      <PlayHeader title={story.title} backHref="/play" />
+  const stageLabel =
+    CHAPTER_STAGE_LABELS[chapter.chapterNumber] ?? `Bab ${chapter.chapterNumber}`;
 
-      <main className="flex flex-1 flex-col justify-between gap-4 p-4">
-        {/* Progress Bar */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between text-xs text-zinc-500">
-            <span>
-              Bab {chapter.chapterNumber} / {story.totalChapters}
-            </span>
-            <span>Threshold: {READING_PASS_THRESHOLD}%</span>
-          </div>
-          <div className="flex gap-1.5">
-            {chapters.map((ch, idx) => (
-              <button
-                key={ch.id}
-                type="button"
-                disabled={ch.status === "locked"}
-                onClick={() => setChapterIndex(idx)}
-                className={`h-2 flex-1 rounded-full ${
-                  ch.status === "completed"
-                    ? "bg-zinc-900"
-                    : idx === chapterIndex
-                      ? "bg-zinc-500"
-                      : "bg-zinc-200"
-                }`}
-                aria-label={`Bab ${ch.chapterNumber}`}
-              />
-            ))}
+  const isRecording = stt.isListening || stt.isProcessing;
+  const isFailed = Boolean(evalResult && !evalResult.passed && !isRecording);
+  const isPassed = Boolean(canProceed && !isRecording);
+
+  return (
+    <div className="relative flex flex-1 flex-col bg-[#2e4a7d]">
+      {/* Blue Story Room Background */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/assets/kid/story-room-bg.svg"
+        alt=""
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+      />
+
+      {/* Top Wood Header + 5-Step Chapter Stepper */}
+      <header className="relative z-20 flex h-[88px] shrink-0 items-center gap-3 border-b-[5px] border-[#3a2316] bg-[#6b3d22] px-[14px]">
+        <Link
+          href="/play"
+          aria-label="Kembali"
+          className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[14px] border-4 border-[#3a2316] bg-[#ffc83d] pb-1 shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#d99a12] transition-transform active:translate-y-[2px]"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/assets/kid/icon-back.svg"
+            alt=""
+            className="h-[27px] w-[27px] object-contain"
+          />
+        </Link>
+
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate font-display text-[21px] leading-tight text-[#fff7e3]">
+            Bab {chapter.chapterNumber}: {stageLabel}
+          </h1>
+
+          {/* 5-Chapter Connected Stepper */}
+          <div
+            className="mt-1.5 flex items-center"
+            aria-label={`Bab ${chapter.chapterNumber} dari ${story.totalChapters}`}
+          >
+            {chapters.map((ch, idx) => {
+              const isCurrent = idx === chapterIndex;
+              const isDone = ch.status === "completed";
+              const isLocked = ch.status === "locked";
+              return (
+                <div
+                  key={ch.id}
+                  className="flex flex-1 items-center last:flex-none"
+                >
+                  <button
+                    type="button"
+                    disabled={isLocked}
+                    onClick={() => setChapterIndex(idx)}
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-4 border-[#3a2316] font-display text-[16px] leading-none transition-colors ${
+                      isCurrent
+                        ? "bg-[#ffc83d] text-[#3a2316]"
+                        : isDone
+                          ? "bg-[#74c947] text-[#3a2316]"
+                          : "bg-[#f2ddb0] text-[#5e4630]"
+                    }`}
+                  >
+                    {ch.chapterNumber}
+                  </button>
+                  {idx < chapters.length - 1 && (
+                    <div
+                      className={`h-3 flex-1 border-y-[3px] border-[#3a2316] ${
+                        isDone ? "bg-[#74c947]" : "bg-[#f2ddb0]"
+                      }`}
+                    />
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
+      </header>
 
-        {/* Character + Flexible Story Card (Tap any word for TTS) */}
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <CharacterSprite
-                src={story.characterImageUrl}
-                alt={story.characterName}
-                archetype={story.motionArchetype}
-                state={animState}
-                size="sm"
-              />
-              <span className="text-sm font-semibold text-zinc-900">
-                {story.characterName}
-              </span>
-            </div>
+      {/* Main Reading Content */}
+      <main className="relative z-10 flex flex-1 flex-col gap-3 px-4 pb-6 pt-3">
+        {/* Character + Dengar Cerita Button */}
+        <div className="flex items-center gap-3">
+          <div className="flex h-[62px] w-[62px] shrink-0 items-center justify-center">
+            <CharacterSprite
+              src={story.characterImageUrl}
+              alt={story.characterName}
+              archetype={story.motionArchetype}
+              state={animState}
+              size="sm"
+            />
+          </div>
 
+          <button
+            type="button"
+            onClick={() => {
+              setAnimState("talking");
+              speakIndonesian(chapter.storyText, { rate: 0.85 });
+              window.setTimeout(() => setAnimState("idle"), 2600);
+            }}
+            className="flex h-[54px] flex-1 items-center justify-center gap-2.5 rounded-[18px] border-4 border-[#3a2316] bg-[#ffc83d] pb-1 font-display text-[21px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#d99a12] transition-transform active:translate-y-[2px]"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/kid/icon-speaker.svg"
+              alt=""
+              className="h-[26px] w-[26px] object-contain"
+            />
+            <span>Dengar Cerita</span>
+          </button>
+        </div>
+
+        {/* Cream Story Paper Card (Tap any word for TTS) */}
+        <section className="flex flex-1 flex-col justify-between rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] p-4 shadow-[0_6px_0_#3a2316]">
+          <div className="flex flex-wrap gap-x-1.5 gap-y-2 font-kid text-[22.5px] leading-[1.48] text-[#3a2316]">
+            {displayTokens.map((item, idx) => {
+              const isClue = item.normalized === clueNorm;
+              const tokenClass = isClue
+                ? "rounded-[7px] bg-[#ffc83d] px-1.5 font-bold text-[#3a2316]"
+                : item.status === "correct"
+                  ? "rounded-[7px] bg-[#ddf3c8] px-1 text-[#23641a]"
+                  : item.status === "missed"
+                    ? "rounded-[7px] bg-[#ffe0c2] px-1 text-[#97380b] underline decoration-[#c75f1b] decoration-wavy decoration-2 underline-offset-4"
+                    : "rounded-[7px] px-0.5 hover:bg-[#f2ddb0]/60";
+
+              return (
+                <button
+                  key={`${item.word}-${idx}`}
+                  type="button"
+                  onClick={() => speakIndonesian(item.word, { rate: 0.78 })}
+                  className={`transition-colors ${tokenClass}`}
+                >
+                  {item.word}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mt-3 flex items-center justify-between">
+            <SpeechStatusBar />
             <button
               type="button"
-              onClick={() => {
-                setAnimState("talking");
-                speakIndonesian(chapter.storyText, { rate: 0.85 });
-                window.setTimeout(() => setAnimState("idle"), 2600);
-              }}
-              className="flex items-center gap-1.5 rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-700"
+              onClick={() => setShowKeyboardFallback((v) => !v)}
+              className="font-kid text-xs text-[#6b5138] underline"
             >
-              <Volume2 className="h-3.5 w-3.5" />
-              <span>Play</span>
+              {showKeyboardFallback ? "Tutup ketik" : "Ketik manual"}
             </button>
           </div>
+        </section>
 
-          <div className="rounded-2xl border border-zinc-300 bg-zinc-50 p-5">
-            <div className="flex flex-wrap gap-x-2 gap-y-2.5 text-2xl leading-relaxed font-medium text-zinc-900">
-              {displayTokens.map((item, idx) => {
-                const isClue = item.normalized === clueNorm;
-                const statusClass =
-                  item.status === "correct"
-                    ? "bg-[var(--ok-bg)] text-[var(--ok-fg)]"
-                    : item.status === "missed"
-                      ? "bg-[var(--err-bg)] text-[var(--err-fg)]"
-                      : isClue
-                        ? "bg-zinc-200 text-zinc-900 underline decoration-2 underline-offset-4"
-                        : "hover:bg-zinc-200/70";
+        {/* Optional Keyboard Fallback for Desktop Testing without Mic */}
+        {showKeyboardFallback && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submitTranscript(manualText);
+            }}
+            className="flex gap-2 rounded-[14px] border-[3px] border-[#3a2316] bg-[#fff7e3] p-2"
+          >
+            <input
+              type="text"
+              value={manualText}
+              onChange={(e) => setManualText(e.target.value)}
+              placeholder="Ketik teks bacaan untuk uji..."
+              className="min-w-0 flex-1 rounded-[10px] border-2 border-[#3a2316] bg-white px-2.5 py-1.5 font-kid text-sm text-[#3a2316] outline-none"
+            />
+            <button
+              type="submit"
+              disabled={!manualText.trim() || saving}
+              className="rounded-[10px] border-2 border-[#3a2316] bg-[#ffc83d] px-3 py-1.5 font-display text-sm text-[#3a2316] disabled:opacity-40"
+            >
+              Cek
+            </button>
+          </form>
+        )}
 
-                return (
-                  <button
-                    key={`${item.word}-${idx}`}
-                    type="button"
-                    onClick={() => speakIndonesian(item.word, { rate: 0.78 })}
-                    className={`rounded-lg px-1.5 py-0.5 transition ${statusClass}`}
-                  >
-                    {item.word}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="mt-3 text-xs text-zinc-500">
-              Ketuk kata untuk dengar suara.
+        {/* State Status Banner (5b Merekam / 5c Belum lolos / 5d Lolos) */}
+        {isRecording && (
+          <div className="rounded-[16px] border-4 border-[#3a2316] bg-[#fff7e3] px-4 py-2.5 text-center">
+            <p className="font-display text-[23px] leading-tight text-[#3a2316]">
+              {stt.isProcessing
+                ? "Memeriksa bacaanmu..."
+                : "Aku mendengarkan..."}
+            </p>
+            <p className="mt-0.5 font-kid text-[17px] text-[#3a2316]">
+              {stt.transcript ? `“${stt.transcript}”` : "Baca pelan-pelan saja."}
             </p>
           </div>
-        </div>
+        )}
 
-        {/* STT Controls & Feedback */}
-        <div className="space-y-3">
-          {evalResult && (
-            <div
-              className={`rounded-xl border p-3.5 text-sm ${
-                evalResult.passed
-                  ? "border-green-300 bg-green-50 text-green-900"
-                  : "border-orange-300 bg-orange-50 text-orange-900"
-              }`}
+        {isFailed && (
+          <div className="rounded-[16px] border-4 border-[#3a2316] bg-[#ffe0c2] px-4 py-2.5 text-center">
+            <p className="font-display text-[24px] leading-tight text-[#3a2316]">
+              Hampir! Ayo coba lagi
+            </p>
+            <p className="mt-0.5 font-kid text-[17px] text-[#3a2316]">
+              Ketuk kata oranye dulu, ya.
+            </p>
+          </div>
+        )}
+
+        {isPassed && (
+          <div className="rounded-[16px] border-4 border-[#3a2316] bg-[#ddf3c8] px-4 py-2.5 text-center">
+            <p className="font-display text-[24px] leading-tight text-[#3a2316]">
+              Hebat!
+            </p>
+            <p className="mt-0.5 font-kid text-[18px] text-[#3a2316]">
+              {missedCount > 0
+                ? `Tinggal ${missedCount} kata lagi untuk dilatih.`
+                : "Semua kata sudah kamu baca dengan baik!"}
+            </p>
+          </div>
+        )}
+
+        {stt.error && (
+          <p className="rounded-[12px] border-[3px] border-[#97380b] bg-[#ffe0c2] px-3 py-1.5 text-center font-kid text-sm font-bold text-[#97380b]">
+            {stt.error}
+          </p>
+        )}
+
+        {/* Bottom Action Buttons */}
+        {isPassed ? (
+          <div className="flex flex-col gap-2.5">
+            <Link
+              href={`/play/hunt/${story.id}/${chapter.id}`}
+              className="flex h-[74px] w-full items-center justify-center gap-2.5 rounded-[18px] border-4 border-[#3a2316] bg-[#74c947] pb-1 font-display text-[28px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#4e9c2b] transition-transform active:translate-y-[2px]"
             >
-              <div className="flex items-center justify-between font-semibold">
-                <span>
-                  {evalResult.passed ? "Bacaan Cocok" : "Coba Lagi"}
-                </span>
-                <span>{evalResult.accuracy}%</span>
-              </div>
-              {missedCount > 0 && (
-                <div className="mt-1 flex items-center justify-between text-xs">
-                  <span>{missedCount} kata masuk daftar Latihan</span>
-                  <Link href="/play/practice" className="underline">
-                    Buka Latihan
-                  </Link>
-                </div>
-              )}
-            </div>
-          )}
+              <span>Lanjut Cari Benda</span>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/assets/kid/icon-arrow-right.svg"
+                alt=""
+                className="h-[30px] w-[30px] object-contain"
+              />
+            </Link>
 
-          {(stt.isListening || stt.isProcessing) && (
-            <div className="rounded-lg border border-zinc-300 bg-zinc-50 px-3 py-2 text-xs text-zinc-700">
-              {stt.isProcessing
-                ? "Memproses suara (Whisper Offline)..."
-                : `Merekam: ${stt.transcript || "..."}`}
-            </div>
-          )}
-
-          {stt.error && <p className="text-xs text-red-600">{stt.error}</p>}
-
-          <SpeechStatusBar />
-
-          <div className="flex gap-2">
+            <Link
+              href="/play/practice"
+              className="flex h-[54px] w-full items-center justify-center gap-2 rounded-[18px] border-4 border-[#3a2316] bg-[#ffc83d] pb-1 font-display text-[21px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#d99a12] transition-transform active:translate-y-[2px]"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/assets/kid/icon-book-practice.svg"
+                alt=""
+                className="h-[26px] w-[26px] object-contain"
+              />
+              <span>Latihan Kata</span>
+            </Link>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-3">
+            {/* Big Pill Mic / Stop Button */}
             <button
               type="button"
               disabled={saving || stt.isProcessing}
               onClick={() => (stt.isListening ? stt.stop() : stt.start())}
-              className={`flex flex-1 items-center justify-center gap-2 rounded-xl border py-3.5 text-base font-semibold disabled:opacity-50 ${
+              className={
                 stt.isListening
-                  ? "border-red-500 bg-red-600 text-white"
-                  : "border-zinc-900 bg-white text-zinc-900"
-              }`}
+                  ? "flex h-[92px] w-full items-center justify-center gap-3 rounded-full border-[5px] border-[#3a2316] bg-[#c93a28] pb-2 font-display text-[32px] text-white shadow-[0_5px_0_#3a2316,inset_0_-9px_0_0_#8f2418] transition-transform active:translate-y-[2px]"
+                  : "flex h-[92px] w-full items-center justify-center gap-3 rounded-full border-[5px] border-[#3a2316] bg-[#f58a42] pb-2 font-display text-[32px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-9px_0_0_#c75f1b] transition-transform active:translate-y-[2px] disabled:opacity-60"
+              }
             >
               {stt.isListening ? (
                 <>
-                  <MicOff className="h-5 w-5" />
+                  <span className="h-9 w-9 rounded-[8px] bg-white" />
                   <span>Stop</span>
                 </>
               ) : (
                 <>
-                  <Mic className="h-5 w-5" />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/assets/kid/icon-mic-lg.svg"
+                    alt=""
+                    className="h-[46px] w-[46px] object-contain"
+                  />
                   <span>
                     {stt.isProcessing
-                      ? "Memproses..."
-                      : evalResult
-                        ? "Baca Ulang"
+                      ? "Memeriksa..."
+                      : isFailed
+                        ? "Baca Lagi"
                         : "Baca Nyaring"}
                   </span>
                 </>
               )}
             </button>
 
-            {evalResult && !evalResult.passed && (
-              <button
-                type="button"
-                onClick={() => {
-                  setEvalResult(null);
-                  setAnimState("idle");
-                }}
-                className="flex items-center justify-center rounded-xl border border-zinc-300 px-3.5 text-zinc-700"
-                aria-label="Reset"
-              >
-                <RotateCcw className="h-4 w-4" />
-              </button>
-            )}
-          </div>
-
-          {/* Minimal fallback text submit for testing without mic */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              submitTranscript(manualText);
-            }}
-            className="flex gap-1.5"
-          >
-            <input
-              type="text"
-              value={manualText}
-              onChange={(e) => setManualText(e.target.value)}
-              placeholder="Fallback ketik bacaan..."
-              className="flex-1 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs outline-none focus:border-zinc-400"
-            />
-            <button
-              type="submit"
-              disabled={!manualText.trim() || saving}
-              className="rounded-lg border border-zinc-200 px-3 py-1.5 text-xs text-zinc-700 disabled:opacity-40"
-            >
-              Cek
-            </button>
-          </form>
-
-          {canProceed ? (
-            <Link
-              href={`/play/hunt/${story.id}/${chapter.id}`}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-900 py-4 text-base font-semibold text-white"
-            >
-              <span>Cari {chapter.targetObjectName}</span>
-              <ArrowRight className="h-5 w-5" />
-            </Link>
-          ) : (
+            {/* Locked Lanjut Cari Benda Button */}
             <button
               type="button"
               disabled
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-200 py-4 text-base font-semibold text-zinc-500"
+              className="flex h-[60px] w-full items-center justify-center gap-2 rounded-[18px] border-4 border-[#a98f62] bg-[#f2ddb0] pb-0.5 font-display text-[23px] text-[#6b5138]"
             >
-              <Lock className="h-4 w-4" />
-              <span>Lanjut</span>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/assets/kid/icon-lock.svg"
+                alt=""
+                className="h-[28px] w-[28px] object-contain"
+              />
+              <span>Lanjut Cari Benda</span>
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </main>
     </div>
   );

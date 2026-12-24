@@ -1,0 +1,20 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="150" height="150" viewBox="0 0 150 150" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="4a6e3800-c23e-4295-bee6-dbb8f3a4e32b">
+<path id="Vector" d="M75 11.25C98.3333 31.25 107.5 60.8333 102.5 100L48.75 102.5C42.0833 63.3333 50.8333 32.9167 75 11.25ZM50 73.75L25 110L51.25 101.25L50 73.75ZM101.25 72.5L128.75 106.25L102.5 100L101.25 72.5ZM61.25 102.5L75 136.25L91.25 101.25L61.25 102.5Z" fill="white" stroke-width="18.75" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+<g id="Group">
+<path id="Vector_2" d="M61.25 101.25L75 136.25L91.25 101.25H61.25Z" fill="#F58A42" stroke-width="5" stroke-linejoin="round" stroke="#3A2316"/>
+<path id="Vector_3" d="M50 73.75L25 110L51.25 101.25L50 73.75Z" fill="#C93A28" stroke-width="5" stroke-linejoin="round" stroke="#3A2316"/>
+<path id="Vector_4" d="M101.25 72.5L128.75 106.25L102.5 100L101.25 72.5Z" fill="#C93A28" stroke-width="5" stroke-linejoin="round" stroke="#3A2316"/>
+<path id="Vector_5" d="M75 11.25C98.3333 31.25 107.5 60.8333 102.5 100L48.75 102.5C42.0833 63.3333 50.8333 32.9167 75 11.25Z" fill="#74C947" stroke-width="5" stroke-linejoin="round" stroke="#3A2316"/>
+</g>
+<g id="Vector_6">
+<path d="M57.5 95L73.75 80ZM58.75 82.5L65 76.25ZM86.25 95L97.5 83.75ZM65 36.25L73.75 26.25Z" fill="black"/>
+<path d="M57.5 95L73.75 80M58.75 82.5L65 76.25M86.25 95L97.5 83.75M65 36.25L73.75 26.25" stroke-width="3.75" stroke-linecap="round" stroke="#4E9C2B"/>
+</g>
+<g id="Group_2">
+<path id="Vector_7" d="M76.25 73.75C85.2246 73.75 92.5 66.4746 92.5 57.5C92.5 48.5254 85.2246 41.25 76.25 41.25C67.2754 41.25 60 48.5254 60 57.5C60 66.4746 67.2754 73.75 76.25 73.75Z" fill="white" stroke-width="3.75" stroke="#3A2316"/>
+</g>
+<path id="Vector_8" d="M78.75 65C82.2018 65 85 62.2018 85 58.75C85 55.2982 82.2018 52.5 78.75 52.5C75.2982 52.5 72.5 55.2982 72.5 58.75C72.5 62.2018 75.2982 65 78.75 65Z" fill="#3A2316"/>
+<path id="Vector_9" d="M62.5 85C70.8333 90.8333 79.5833 90.4167 88.75 83.75" stroke-width="4.375" stroke-linecap="round" stroke="#3A2316"/>
+</g>
+</svg>

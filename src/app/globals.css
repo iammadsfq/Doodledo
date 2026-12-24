@@ -16,6 +16,23 @@
   --warn-fg: #9a3412;
   --err-bg: #fee2e2;
   --err-fg: #991b1b;
+
+  /* Kid App Hi-Fi Tokens */
+  --kid-ink: #3a2316;
+  --kid-cream: #fff7e3;
+  --kid-cream-dim: #f2ddb0;
+  --kid-mint: #8fd3c8;
+  --kid-wood-dark: #6b3d22;
+  --kid-wood: #a8663a;
+  --kid-yellow: #ffc83d;
+  --kid-yellow-shade: #d99a12;
+  --kid-green: #74c947;
+  --kid-green-shade: #4e9c2b;
+  --kid-pin: #c93a28;
+  --kid-navy: #2e4a7d;
+  --kid-warn-bg: #ffe0c2;
+  --kid-warn-border: #97380b;
+  --kid-warn-input: #c75f1b;
 }
 
 * {
@@ -28,6 +45,26 @@ body {
   color: var(--fg);
   font-family: var(--font-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: var(--font-display), "Lilita One", cursive, sans-serif;
+}
+
+.font-kid {
+  font-family: var(--font-kid), "Andika", sans-serif;
+}
+
+.kid-title-stroke {
+  -webkit-text-stroke: 12px #3a2316;
+  paint-order: stroke fill;
+  filter: drop-shadow(0 5px 0 #3a2316);
+}
+
+.kid-heading-stroke {
+  -webkit-text-stroke: 8px #3a2316;
+  paint-order: stroke fill;
+  filter: drop-shadow(0 4px 0 #3a2316);
 }
 
 .sticker-outline {

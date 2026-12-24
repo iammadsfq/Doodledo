@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { use, useEffect, useRef, useState } from "react";
-import { Camera, Layers, Volume2 } from "lucide-react";
 import { CharacterSprite } from "@/components/play/CharacterSprite";
 import { speakIndonesian } from "@/lib/speech/tts";
 import type { CharacterAnimState, Story } from "@/types/doodledo";
@@ -62,8 +61,8 @@ export default function ArCharacterPage({
   }, [useFallback2d]);
 
   const greeting = story
-    ? `Halo! Aku ${story.characterName}. Ayo mulai cerita!`
-    : "Halo!";
+    ? `Hai, aku ${story.characterName}! Aku mau main.`
+    : "Hai! Aku mau main.";
 
   const handleGreet = () => {
     setAnimState("talking");
@@ -73,15 +72,24 @@ export default function ArCharacterPage({
 
   if (!story) {
     return (
-      <div className="flex flex-1 items-center justify-center text-sm text-zinc-500">
-        Loading...
+      <div className="relative flex flex-1 items-center justify-center bg-[#8fd3c8]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/assets/kid/desk-2d-bg.svg"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+        />
+        <div className="relative z-10 rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-6 py-4 font-display text-[24px] text-[#3a2316] shadow-[0_6px_0_#3a2316]">
+          Memuat tokoh...
+        </div>
       </div>
     );
   }
 
   return (
     <main
-      className="relative flex flex-1 flex-col justify-between overflow-hidden bg-zinc-900"
+      className="relative flex flex-1 flex-col justify-between overflow-hidden bg-[#8fd3c8]"
       onPointerMove={(e) => {
         const rect = e.currentTarget.getBoundingClientRect();
         const nx = (e.clientX - rect.left) / rect.width - 0.5;
@@ -89,7 +97,7 @@ export default function ArCharacterPage({
         setTilt({ x: -ny * 14, y: nx * 14 });
       }}
     >
-      {/* Layer 1: Live Camera AR Overlay | Layer 2: 2D Desk Fallback */}
+      {/* Layer 1: Live Camera AR | Layer 2: 4b. Latar Meja 2D */}
       {!useFallback2d ? (
         <video
           ref={videoRef}
@@ -99,51 +107,76 @@ export default function ArCharacterPage({
           className="absolute inset-0 h-full w-full object-cover"
         />
       ) : (
-        <div className="absolute inset-0 flex flex-col bg-zinc-100">
-          <div className="flex-1 bg-zinc-50" />
-          <div className="h-[42%] border-t-2 border-zinc-300 bg-zinc-200/70" />
-        </div>
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
+          src="/assets/kid/desk-2d-bg.svg"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+        />
       )}
 
       {/* Top Controls */}
-      <div className="relative z-10 flex items-center justify-between p-4">
-        <span className="rounded-full border border-zinc-300 bg-white/90 px-3 py-1 text-xs font-medium text-zinc-800">
-          {useFallback2d ? "2D Fallback" : "AR View"}
-        </span>
+      <div className="relative z-10 flex items-center justify-between px-4 pt-4">
+        <Link
+          href="/play"
+          aria-label="Kembali"
+          className="flex h-[54px] w-[54px] items-center justify-center rounded-[18px] border-4 border-[#3a2316] bg-[#ffc83d] pb-1 shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#d99a12] transition-transform active:translate-y-[2px]"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/assets/kid/icon-back.svg"
+            alt=""
+            className="h-[27px] w-[27px] object-contain"
+          />
+        </Link>
 
         <button
           type="button"
           onClick={() => setUseFallback2d((v) => !v)}
-          className="flex items-center gap-1.5 rounded-full border border-zinc-300 bg-white/90 px-3 py-1 text-xs font-medium text-zinc-800"
+          className="flex h-[54px] items-center gap-2 rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-4 pb-1 font-display text-[19px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#e3cb96] transition-transform active:translate-y-[2px]"
         >
-          {useFallback2d ? (
-            <>
-              <Camera className="h-3.5 w-3.5" />
-              <span>Camera AR</span>
-            </>
-          ) : (
-            <>
-              <Layers className="h-3.5 w-3.5" />
-              <span>2D Desk</span>
-            </>
-          )}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/assets/kid/icon-switch-bg.svg"
+            alt=""
+            className="h-[23px] w-[23px] object-contain"
+          />
+          <span>{useFallback2d ? "Pakai Kamera" : "Latar Meja 2D"}</span>
         </button>
       </div>
 
-      {/* Center Interactive Character */}
+      {/* Speech Bubble + Character */}
       <div
-        className="relative z-10 flex flex-1 flex-col items-center justify-center px-6"
+        className="relative z-10 flex flex-1 flex-col items-center justify-center px-8"
         style={{ transform: `translate(${pos.x}px, ${pos.y}px)` }}
       >
+        {/* Speech Bubble */}
         <button
           type="button"
           onClick={handleGreet}
-          className="mb-4 flex items-center gap-2 rounded-2xl border border-zinc-300 bg-white/95 px-4 py-2.5 text-sm font-medium text-zinc-900"
+          className="relative mb-8 flex w-full max-w-[320px] items-center gap-3 rounded-[22px] border-4 border-[#3a2316] bg-[#fff7e3] px-5 py-4 text-left transition-transform active:scale-[0.98]"
         >
-          <span>{greeting}</span>
-          <Volume2 className="h-4 w-4 shrink-0 text-zinc-600" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/assets/kid/icon-speaker.svg"
+            alt=""
+            className="h-[34px] w-[34px] shrink-0 object-contain"
+          />
+          <span className="font-kid text-[23px] font-bold leading-[1.35] text-[#3a2316]">
+            {greeting}
+          </span>
+          {/* Speech Bubble Tail */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/assets/kid/bubble-tail.svg"
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute -bottom-[24px] left-1/2 h-[26px] w-[36px] -translate-x-1/2"
+          />
         </button>
 
+        {/* Interactive Character */}
         <CharacterSprite
           src={story.characterImageUrl}
           alt={story.characterName}
@@ -157,15 +190,27 @@ export default function ArCharacterPage({
             handleGreet();
           }}
         />
+
+        {/* Ground Shadow Pill */}
+        <div
+          aria-hidden="true"
+          className="mt-4 h-[26px] w-[176px] rounded-full bg-[#3a2316]/30"
+        />
       </div>
 
-      {/* Bottom CTA */}
-      <div className="relative z-10 p-4">
+      {/* Bottom CTA: Mulai Cerita */}
+      <div className="relative z-10 px-5 pb-8">
         <Link
           href={`/play/story/${story.id}`}
-          className="block w-full rounded-xl bg-zinc-900 py-4 text-center text-base font-semibold text-white"
+          className="flex h-[82px] w-full items-center justify-center gap-3 rounded-[18px] border-4 border-[#3a2316] bg-[#74c947] pb-1 font-display text-[33px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#4e9c2b] transition-transform active:translate-y-[3px]"
         >
-          Mulai Cerita
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/assets/kid/icon-play.svg"
+            alt=""
+            className="h-[41px] w-[41px] object-contain"
+          />
+          <span>Mulai Cerita</span>
         </Link>
       </div>
     </main>

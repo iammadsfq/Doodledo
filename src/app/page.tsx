@@ -1,49 +1,102 @@
 import Link from "next/link";
-import { Smartphone, LayoutDashboard } from "lucide-react";
 
 export default function HomePage() {
   return (
-    <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-6 py-12">
-      <div className="mb-8">
-        <p className="text-xs font-medium uppercase tracking-wider text-zinc-500">
-          Lo-Fi Prototype
-        </p>
-        <h1 className="mt-1 text-3xl font-semibold tracking-tight text-zinc-900">
-          Doodledo
-        </h1>
-      </div>
+    <div className="min-h-dvh bg-[#2a1c14] sm:py-4">
+      <main className="relative mx-auto flex min-h-dvh w-full max-w-[430px] flex-col items-center overflow-hidden bg-[#8fd3c8] px-6 pb-8 pt-14 font-kid text-[#3a2316] sm:min-h-[844px] sm:rounded-[28px] sm:border-4 sm:border-[#3a2316] sm:shadow-2xl">
+        {/* Illustrated Room & Wooden Desk Background */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/assets/kid/room-bg.svg"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+        />
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Link
-          href="/play"
-          className="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-5 transition hover:border-zinc-400"
-        >
-          <Smartphone className="h-5 w-5 text-zinc-700" />
-          <div>
-            <div className="font-semibold text-zinc-900">Child App (PWA)</div>
-            <div className="mt-0.5 text-xs text-zinc-500">
-              Pairing, Scan, AR, Story, Hunt
-            </div>
+        {/* Foreground Content */}
+        <div className="relative z-10 flex w-full flex-1 flex-col items-center">
+          {/* Logo Title */}
+          <h1 className="kid-title-stroke font-display text-center text-[68px] leading-none tracking-tight text-[#ffc83d] sm:text-[74px]">
+            Doodledo
+          </h1>
+
+          {/* Mascot Gigo */}
+          <div className="mt-6 flex h-[188px] w-[188px] items-center justify-center">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/kid/gigo-mascot.svg"
+              alt="Gigo, monster ungu gambar anak"
+              className="h-full w-full object-contain"
+            />
           </div>
-        </Link>
 
-        <Link
-          href="/parent"
-          className="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-white p-5 transition hover:border-zinc-400"
-        >
-          <LayoutDashboard className="h-5 w-5 text-zinc-700" />
-          <div>
-            <div className="font-semibold text-zinc-900">Parent Portal</div>
-            <div className="mt-0.5 text-xs text-zinc-500">
-              Gallery, Progress, Privacy
-            </div>
+          {/* Prompt Pill */}
+          <div className="mt-8 rounded-[14px] border-4 border-[#3a2316] bg-[#ffc83d] px-6 py-2">
+            <p className="font-display text-center text-[26px] leading-tight text-[#3a2316] sm:text-[28px]">
+              Siapa yang masuk?
+            </p>
           </div>
-        </Link>
-      </div>
 
-      <p className="mt-6 text-xs text-zinc-500">
-        Demo Pairing Code: <span className="font-mono font-semibold text-zinc-800">123456</span>
-      </p>
-    </main>
+          {/* Role Cards */}
+          <div className="mt-6 flex w-full flex-col gap-6">
+            {/* Child App Card */}
+            <Link
+              href="/play"
+              className="group relative flex min-h-[156px] w-full items-center gap-4 rounded-[20px] border-4 border-[#3a2316] bg-[#fff7e3] p-[14px] shadow-[0_7px_0_#3a2316] transition-transform active:translate-y-[3px] active:shadow-[0_4px_0_#3a2316]"
+            >
+              {/* Red Push-pin */}
+              <span
+                aria-hidden="true"
+                className="absolute -top-3 left-1/2 h-6 w-6 -translate-x-1/2 rounded-full border-4 border-[#3a2316] bg-[#c93a28]"
+              />
+              <div className="flex h-[120px] w-[112px] shrink-0 items-center justify-center rounded-[12px] border-4 border-[#3a2316] bg-[#ffc83d]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/assets/kid/gigo-mascot.svg"
+                  alt=""
+                  className="h-[84px] w-[84px] object-contain"
+                />
+              </div>
+              <div className="min-w-0 flex-1 pr-1">
+                <h2 className="font-display text-[26px] leading-[1.1] text-[#3a2316]">
+                  Aplikasi Anak
+                </h2>
+                <p className="mt-1.5 font-kid text-[17px] leading-[1.35] text-[#3a2316]">
+                  Gambar tokohmu, lalu baca ceritanya.
+                </p>
+              </div>
+            </Link>
+
+            {/* Parent Portal Card */}
+            <Link
+              href="/parent"
+              className="group relative flex min-h-[156px] w-full items-center gap-4 rounded-[20px] border-4 border-[#3a2316] bg-[#fff7e3] p-[14px] shadow-[0_7px_0_#3a2316] transition-transform active:translate-y-[3px] active:shadow-[0_4px_0_#3a2316]"
+            >
+              {/* Red Push-pin */}
+              <span
+                aria-hidden="true"
+                className="absolute -top-3 left-1/2 h-6 w-6 -translate-x-1/2 rounded-full border-4 border-[#3a2316] bg-[#c93a28]"
+              />
+              <div className="flex h-[120px] w-[112px] shrink-0 items-center justify-center rounded-[12px] border-4 border-[#3a2316] bg-[#8fd3c8]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/assets/kid/icon-parent-user.svg"
+                  alt=""
+                  className="h-[64px] w-[64px] object-contain"
+                />
+              </div>
+              <div className="min-w-0 flex-1 pr-1">
+                <h2 className="font-display text-[26px] leading-[1.1] text-[#3a2316]">
+                  Web Orang Tua
+                </h2>
+                <p className="mt-1.5 font-kid text-[17px] leading-[1.35] text-[#3a2316]">
+                  Lihat cerita dan progres baca anak.
+                </p>
+              </div>
+            </Link>
+          </div>
+        </div>
+      </main>
+    </div>
   );
 }

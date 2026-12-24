@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { use, useEffect, useRef, useState } from "react";
-import { Camera, HelpCircle, Upload, Volume2, RotateCcw } from "lucide-react";
 import { PlayHeader } from "@/components/play/PlayHeader";
+import { CharacterSprite } from "@/components/play/CharacterSprite";
 import { stripExifAndCompress } from "@/lib/media/image-processor";
 import { speakIndonesian } from "@/lib/speech/tts";
 import type {
@@ -25,13 +25,13 @@ export default function TreasureHuntPage({
   const [chapter, setChapter] = useState<StoryChapter | null>(null);
   const [cameraError, setCameraError] = useState<string | null>(null);
 
+  const [capturedPhoto, setCapturedPhoto] = useState<string | null>(null);
   const [validating, setValidating] = useState(false);
   const [result, setResult] = useState<{
     validation: HuntValidationResult;
     storyCompleted: boolean;
   } | null>(null);
-  const [hintLevel, setHintLevel] = useState(0);
-  const [mockMismatch, setMockMismatch] = useState(false);
+  const [hintLevel, setHintLevel] = useState(1);
 
   useEffect(() => {
     fetch(`/api/child/stories/${storyId}`)
@@ -40,19 +40,20 @@ export default function TreasureHuntPage({
         if (!data?.story) return;
         setStory(data.story);
         const found = data.story.chapters?.find(
-          (c) => c.id === Number(chapterId),
+          (c) => c.id === Number(chapterId)
         );
         if (found) setChapter(found);
       });
   }, [storyId, chapterId]);
 
   useEffect(() => {
+    if (validating || result) return;
     let active = true;
     let stream: MediaStream | null = null;
 
     async function initCam() {
       if (!navigator.mediaDevices?.getUserMedia) {
-        setCameraError("Kamera tidak tersedia. Gunakan Upload.");
+        setCameraError("Kamera belum tersedia. Pakai Upload Foto ya!");
         return;
       }
       try {
@@ -66,7 +67,7 @@ export default function TreasureHuntPage({
         }
         if (videoRef.current) videoRef.current.srcObject = stream;
       } catch {
-        setCameraError("Izin kamera ditolak. Gunakan Upload.");
+        setCameraError("Kamera belum bisa dipakai. Pakai Upload Foto ya!");
       }
     }
 
@@ -75,7 +76,7 @@ export default function TreasureHuntPage({
       active = false;
       stream?.getTracks().forEach((t) => t.stop());
     };
-  }, []);
+  }, [validating, result]);
 
   const submitPhoto = async (source: File | string) => {
     if (!story || !chapter) return;
@@ -83,11 +84,12 @@ export default function TreasureHuntPage({
     setResult(null);
 
     try {
-      // Privacy Option A: strip EXIF/GPS client-side before sending
       const cleanDataUrl =
         typeof source === "string" && source.startsWith("/demo/")
           ? source
           : await stripExifAndCompress(source);
+
+      setCapturedPhoto(cleanDataUrl);
 
       const res = await fetch("/api/ai/validate-finding", {
         method: "POST",
@@ -96,7 +98,6 @@ export default function TreasureHuntPage({
           storyId: story.id,
           chapterId: chapter.id,
           imageDataUrl: cleanDataUrl,
-          mockMismatch,
         }),
       });
       if (res.ok) {
@@ -105,6 +106,7 @@ export default function TreasureHuntPage({
           storyCompleted: boolean;
         };
         setResult(data);
+        setHintLevel(1);
         speakIndonesian(data.validation.feedback);
       }
     } finally {
@@ -121,193 +123,380 @@ export default function TreasureHuntPage({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.drawImage(video, 0, 0);
-    submitPhoto(canvas.toDataURL("image/jpeg", 0.9));
+    void submitPhoto(canvas.toDataURL("image/jpeg", 0.9));
   };
 
   if (!story || !chapter) {
     return (
-      <div className="flex flex-1 items-center justify-center text-sm text-zinc-500">
-        Loading...
+      <div className="relative flex flex-1 items-center justify-center bg-[#2e4a7d]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/assets/kid/story-room-bg.svg"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+        />
+        <div className="relative z-10 rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-6 py-4 font-display text-[24px] text-[#3a2316] shadow-[0_6px_0_#3a2316]">
+          Memuat misi...
+        </div>
       </div>
     );
   }
 
-  return (
-    <div className="flex flex-1 flex-col">
-      <PlayHeader title="Treasure Hunt" backHref={`/play/story/${story.id}`} />
+  // 6b. Memeriksa foto
+  if (validating) {
+    return (
+      <main className="relative flex flex-1 flex-col items-center justify-center px-6 text-center">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/assets/kid/room-window-night.png"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+        />
 
-      <main className="flex flex-1 flex-col gap-3 p-4">
-        {/* Mini Clue Card */}
-        <div className="flex items-center justify-between rounded-xl border border-zinc-300 bg-zinc-50 px-4 py-3">
-          <div>
-            <div className="text-xs text-zinc-500">Bab {chapter.chapterNumber}</div>
-            <div className="text-base font-semibold text-zinc-900">
-              Cari: {chapter.targetObjectName}
+        <div className="relative z-10 flex w-full flex-col items-center">
+          <div className="flex h-[210px] w-[210px] items-center justify-center">
+            <CharacterSprite
+              src={story.characterImageUrl}
+              alt={story.characterName}
+              archetype={story.motionArchetype}
+              state="curious"
+              size="md"
+            />
+          </div>
+
+          <div className="mt-6 w-full rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-6 py-7 shadow-[0_6px_0_#3a2316]">
+            <p className="font-display text-[28px] leading-[1.25] text-[#3a2316]">
+              {story.characterName} sedang melihat
+              <br />
+              fotomu…
+            </p>
+            <div className="mt-4 flex items-center justify-center gap-3">
+              <span className="h-5 w-5 animate-bounce rounded-full border-4 border-[#3a2316] bg-[#74c947] [animation-delay:0ms]" />
+              <span className="h-5 w-5 animate-bounce rounded-full border-4 border-[#3a2316] bg-[#ffc83d] [animation-delay:150ms]" />
+              <span className="h-5 w-5 animate-bounce rounded-full border-4 border-[#3a2316] bg-[#f58a42] [animation-delay:300ms]" />
             </div>
           </div>
+        </div>
+      </main>
+    );
+  }
+
+  // 6c. Berhasil
+  if (result?.validation.matched) {
+    return (
+      <main className="relative flex flex-1 flex-col justify-between px-5 pb-8 pt-10">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/assets/kid/story-room-bg.svg"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+        />
+        {/* Confetti overlay */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/assets/kid/confetti.svg"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-24 z-10 w-full object-contain"
+        />
+
+        <div className="relative z-20 flex flex-1 flex-col items-center justify-between">
+          <h1 className="kid-title-stroke font-display text-center text-[56px] leading-none text-[#ffc83d]">
+            Ketemu!
+          </h1>
+
+          {/* Tilted Polaroid Photo Frame */}
+          <div className="relative my-4 -rotate-2 rounded-[8px] border-4 border-[#3a2316] bg-white p-2.5 pb-4 shadow-[0_6px_0_#3a2316]">
+            <span
+              aria-hidden="true"
+              className="absolute -top-3 left-1/2 h-6 w-6 -translate-x-1/2 rounded-full border-4 border-[#3a2316] bg-[#c93a28]"
+            />
+            <div className="h-[180px] w-[240px] overflow-hidden border-[3px] border-[#3a2316] bg-[#f2ddb0]">
+              {capturedPhoto && (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={capturedPhoto}
+                  alt={chapter.targetObjectName}
+                  className="h-full w-full object-cover"
+                />
+              )}
+            </div>
+          </div>
+
+          {/* Character + Speech Card */}
+          <div className="flex w-full items-center gap-3">
+            <div className="shrink-0">
+              <CharacterSprite
+                src={story.characterImageUrl}
+                alt={story.characterName}
+                archetype={story.motionArchetype}
+                state="celebrate"
+                size="sm"
+              />
+            </div>
+            <div className="flex-1 rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] p-4 shadow-[0_6px_0_#3a2316]">
+              <p className="font-kid text-[20px] font-bold leading-[1.35] text-[#3a2316]">
+                {result.validation.feedback}
+              </p>
+            </div>
+          </div>
+
+          {/* Bottom Action */}
+          <div className="mt-6 w-full">
+            {result.storyCompleted ? (
+              <div className="flex flex-col gap-3">
+                <Link
+                  href="/play"
+                  className="flex h-[78px] w-full items-center justify-center gap-2.5 rounded-[18px] border-4 border-[#3a2316] bg-[#74c947] pb-1 font-display text-[30px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#4e9c2b] transition-transform active:translate-y-[2px]"
+                >
+                  <span>Kembali ke Ceritaku</span>
+                </Link>
+              </div>
+            ) : (
+              <Link
+                href={`/play/story/${story.id}`}
+                className="flex h-[78px] w-full items-center justify-center gap-2.5 rounded-[18px] border-4 border-[#3a2316] bg-[#74c947] pb-1 font-display text-[30px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#4e9c2b] transition-transform active:translate-y-[2px]"
+              >
+                <span>Bab Berikutnya</span>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/assets/kid/icon-arrow-right.svg"
+                  alt=""
+                  className="h-[30px] w-[30px] object-contain"
+                />
+              </Link>
+            )}
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  // 6d. Belum cocok
+  if (result && !result.validation.matched) {
+    const hints = chapter.hints?.length
+      ? chapter.hints
+      : [
+          `Cari benda bernama ${chapter.targetObjectName} di sekitarmu.`,
+          `Coba lihat lebih dekat dan foto ${chapter.targetObjectName} dengan jelas.`,
+        ];
+    const currentHintText = hints[Math.min(hintLevel - 1, hints.length - 1)];
+    const hasNextHint = hintLevel < hints.length;
+
+    return (
+      <main className="relative flex flex-1 flex-col justify-between px-5 pb-8 pt-9">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/assets/kid/story-room-bg.svg"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+        />
+
+        <div className="relative z-10 flex flex-1 flex-col items-center justify-between">
+          <h1 className="font-display text-center text-[34px] leading-[1.1] text-[#fff7e3]">
+            Belum cocok, tapi
+            <br />
+            kamu sudah berani
+            <br />
+            mencoba!
+          </h1>
+
+          {/* Tilted Polaroid Photo */}
+          <div className="relative my-3 rotate-2 rounded-[6px] border-4 border-[#3a2316] bg-white p-2.5 pb-4 shadow-[0_6px_0_#3a2316]">
+            <span
+              aria-hidden="true"
+              className="absolute -top-3 left-1/2 h-6 w-6 -translate-x-1/2 rounded-full border-4 border-[#3a2316] bg-[#c93a28]"
+            />
+            <div className="h-[147px] w-[196px] overflow-hidden border-[3px] border-[#3a2316] bg-[#f2ddb0]">
+              {capturedPhoto && (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={capturedPhoto}
+                  alt="Foto percobaan"
+                  className="h-full w-full object-cover"
+                />
+              )}
+            </div>
+          </div>
+
+          {/* Petunjuk Card */}
+          <section className="w-full rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] p-4 shadow-[0_6px_0_#3a2316]">
+            <div className="flex items-center gap-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/assets/kid/icon-lightbulb.svg"
+                alt=""
+                className="h-[30px] w-[30px] object-contain"
+              />
+              <h2 className="font-display text-[23px] text-[#3a2316]">
+                Petunjuk
+              </h2>
+            </div>
+
+            <p className="mt-2 font-kid text-[20px] leading-[1.4] text-[#3a2316]">
+              <strong className="font-bold">{hintLevel}.</strong>{" "}
+              {currentHintText}
+            </p>
+
+            {hasNextHint && (
+              <button
+                type="button"
+                onClick={() =>
+                  setHintLevel((lvl) => Math.min(hints.length, lvl + 1))
+                }
+                className="mt-3 flex h-[54px] w-full items-center justify-center rounded-[18px] border-4 border-[#3a2316] bg-[#ffc83d] pb-1 font-display text-[21px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#d99a12] transition-transform active:translate-y-[2px]"
+              >
+                Lihat Petunjuk {hintLevel + 1}
+              </button>
+            )}
+          </section>
+
+          {/* Big Green Foto Ulang Button */}
+          <button
+            type="button"
+            onClick={() => {
+              setResult(null);
+              setCapturedPhoto(null);
+            }}
+            className="mt-5 flex h-[80px] w-full items-center justify-center gap-3 rounded-[18px] border-4 border-[#3a2316] bg-[#74c947] pb-1 font-display text-[31px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#4e9c2b] transition-transform active:translate-y-[2px]"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/kid/icon-camera-retake.svg"
+              alt=""
+              className="h-[38px] w-[38px] object-contain"
+            />
+            <span>Foto Ulang</span>
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  // 6. Cari & Foto Benda (Live Camera Viewfinder)
+  return (
+    <div className="relative flex flex-1 flex-col bg-[#555168]">
+      <PlayHeader title="Cari bendanya!" backHref={`/play/story/${story.id}`} />
+
+      <main className="relative flex flex-1 flex-col overflow-hidden">
+        {!cameraError ? (
+          <video
+            ref={videoRef}
+            autoPlay
+            playsInline
+            muted
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+        ) : (
+          <div className="absolute inset-0 flex items-center justify-center bg-[#2e4a7d] px-8 text-center">
+            <p className="rounded-[16px] border-4 border-[#3a2316] bg-[#fff7e3] px-5 py-4 font-kid text-lg font-bold text-[#3a2316]">
+              {cameraError}
+            </p>
+          </div>
+        )}
+
+        {/* Pinned Cream Clue Card */}
+        <div className="relative z-10 px-4 pt-5">
           <button
             type="button"
             onClick={() =>
-              speakIndonesian(`Ayo cari ${chapter.targetObjectName}`)
+              speakIndonesian(
+                `Ayo bantu ${story.characterName} mencari ${chapter.targetObjectName}!`
+              )
             }
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-300 bg-white text-zinc-700"
-            aria-label="Play Clue"
+            className="relative flex w-full items-center gap-3 rounded-[16px] border-4 border-[#3a2316] bg-[#fff7e3] px-3.5 py-3.5 text-left shadow-[0_5px_0_#3a2316]"
           >
-            <Volume2 className="h-4 w-4" />
+            <span
+              aria-hidden="true"
+              className="absolute -top-3 left-1/2 h-6 w-6 -translate-x-1/2 rounded-full border-4 border-[#3a2316] bg-[#c93a28]"
+            />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/kid/icon-speaker.svg"
+              alt=""
+              className="h-[34px] w-[34px] shrink-0 object-contain"
+            />
+            <p className="font-kid text-[21px] leading-[1.35] text-[#3a2316]">
+              Ayo bantu {story.characterName} mencari{" "}
+              <span className="rounded-[7px] bg-[#ffc83d] px-1.5 font-bold">
+                {chapter.targetObjectName}
+              </span>{" "}
+              di sekitarmu!
+            </p>
           </button>
         </div>
 
-        {/* Camera Viewfinder */}
-        <div className="relative flex flex-1 items-center justify-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-900">
-          {!cameraError ? (
-            <video
-              ref={videoRef}
-              autoPlay
-              playsInline
-              muted
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <p className="px-6 text-center text-xs text-zinc-300">{cameraError}</p>
-          )}
-
-          {validating && (
-            <div className="absolute inset-0 flex items-center justify-center bg-black/50 text-sm font-medium text-white">
-              Menganalisis foto...
-            </div>
-          )}
+        {/* 4 Cream Corner Viewfinder Brackets */}
+        <div className="pointer-events-none relative z-10 mx-16 my-8 flex-1">
+          <span className="absolute left-0 top-0 h-[55px] w-[55px] rounded-tl-[20px] border-l-[9px] border-t-[9px] border-[#fff7e3]" />
+          <span className="absolute right-0 top-0 h-[55px] w-[55px] rounded-tr-[20px] border-r-[9px] border-t-[9px] border-[#fff7e3]" />
+          <span className="absolute bottom-0 left-0 h-[55px] w-[55px] rounded-bl-[20px] border-b-[9px] border-l-[9px] border-[#fff7e3]" />
+          <span className="absolute bottom-0 right-0 h-[55px] w-[55px] rounded-br-[20px] border-b-[9px] border-r-[9px] border-[#fff7e3]" />
         </div>
-
-        {/* Result Sheet */}
-        {result && (
-          <div
-            className={`space-y-3 rounded-xl border p-4 ${
-              result.validation.matched
-                ? "border-green-300 bg-green-50"
-                : "border-orange-300 bg-orange-50"
-            }`}
-          >
-            <div className="text-sm font-semibold text-zinc-900">
-              {result.validation.matched ? "Berhasil!" : "Belum Cocok"}
-            </div>
-            <p className="text-xs text-zinc-700">{result.validation.feedback}</p>
-
-            {!result.validation.matched && hintLevel > 0 && (
-              <div className="rounded-lg border border-orange-200 bg-white p-2.5 text-xs text-zinc-800">
-                Hint {hintLevel}:{" "}
-                {chapter.hints[Math.min(hintLevel - 1, chapter.hints.length - 1)]}
-              </div>
-            )}
-
-            {result.validation.matched ? (
-              <div className="flex gap-2">
-                {result.storyCompleted ? (
-                  <>
-                    <Link
-                      href="/play/practice"
-                      className="flex-1 rounded-xl border border-zinc-900 bg-white py-3 text-center text-sm font-semibold text-zinc-900"
-                    >
-                      Latihan Kata
-                    </Link>
-                    <Link
-                      href="/play"
-                      className="flex-1 rounded-xl bg-zinc-900 py-3 text-center text-sm font-semibold text-white"
-                    >
-                      Selesai
-                    </Link>
-                  </>
-                ) : (
-                  <Link
-                    href={`/play/story/${story.id}`}
-                    className="w-full rounded-xl bg-zinc-900 py-3 text-center text-sm font-semibold text-white"
-                  >
-                    Bab Berikutnya
-                  </Link>
-                )}
-              </div>
-            ) : (
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setHintLevel((lvl) =>
-                      Math.min(chapter.hints.length, lvl + 1),
-                    )
-                  }
-                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-zinc-300 bg-white py-2.5 text-xs font-semibold text-zinc-800"
-                >
-                  <HelpCircle className="h-4 w-4" />
-                  <span>Lihat Hint</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setResult(null)}
-                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-zinc-900 py-2.5 text-xs font-semibold text-white"
-                >
-                  <RotateCcw className="h-4 w-4" />
-                  <span>Foto Ulang</span>
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Controls */}
-        {!result?.validation.matched && (
-          <div className="space-y-2">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={validating}
-                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-zinc-300 py-3 text-sm font-medium text-zinc-800"
-              >
-                <Upload className="h-4 w-4" />
-                <span>Upload</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleCapture}
-                disabled={Boolean(cameraError) || validating}
-                className="flex h-14 w-14 items-center justify-center rounded-full bg-zinc-900 text-white disabled:opacity-40"
-                aria-label="Capture"
-              >
-                <Camera className="h-6 w-6" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => submitPhoto("/demo/spoon-finding.svg")}
-                disabled={validating}
-                className="flex flex-1 items-center justify-center rounded-xl border border-zinc-300 py-3 text-sm font-medium text-zinc-800"
-              >
-                Sample
-              </button>
-            </div>
-
-            <label className="flex items-center justify-center gap-2 text-[11px] text-zinc-500">
-              <input
-                type="checkbox"
-                checked={mockMismatch}
-                onChange={(e) => setMockMismatch(e.target.checked)}
-              />
-              <span>Test state Belum Cocok (tanpa API key)</span>
-            </label>
-          </div>
-        )}
-
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) submitPhoto(file);
-          }}
-        />
       </main>
+
+      {/* Bottom Wood Control Dock */}
+      <footer className="relative z-20 flex h-[151px] shrink-0 items-center justify-between border-t-[5px] border-[#3a2316] bg-[#6b3d22] px-4">
+        {/* Sample helper button */}
+        <button
+          type="button"
+          onClick={() => void submitPhoto("/demo/spoon-finding.svg")}
+          className="flex h-[52px] w-[96px] items-center justify-center rounded-[16px] border-4 border-[#3a2316] bg-[#ffc83d] pb-1 font-display text-[17px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-6px_0_0_#d99a12] transition-transform active:translate-y-[2px]"
+        >
+          Contoh
+        </button>
+
+        {/* Big Green Shutter Button */}
+        <button
+          type="button"
+          onClick={handleCapture}
+          disabled={Boolean(cameraError)}
+          aria-label="Jepret foto"
+          className="flex h-[92px] w-[92px] items-center justify-center rounded-full border-[5px] border-[#3a2316] bg-[#74c947] pb-1 shadow-[0_0_0_7px_#fff7e3,0_0_0_11px_#3a2316,inset_0_-8px_0_5px_#4e9c2b] transition-transform active:scale-95 disabled:opacity-50"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/assets/kid/icon-shutter-cam.svg"
+            alt=""
+            className="h-[48px] w-[48px] object-contain"
+          />
+        </button>
+
+        {/* Upload Foto Button */}
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          className="flex h-[62px] w-[115px] items-center justify-center gap-1.5 rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-2 pb-1 shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#e3cb96] transition-transform active:translate-y-[2px]"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/assets/kid/icon-upload.svg"
+            alt=""
+            className="h-[22px] w-[22px] shrink-0 object-contain"
+          />
+          <span className="font-display text-center text-[18px] leading-[1.1] text-[#3a2316]">
+            Upload
+            <br />
+            Foto
+          </span>
+        </button>
+      </footer>
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) void submitPhoto(file);
+          e.target.value = "";
+        }}
+      />
     </div>
   );
 }

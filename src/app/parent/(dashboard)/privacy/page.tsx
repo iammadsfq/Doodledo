@@ -1,20 +1,32 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParentWorkspace } from "@/components/parent/ParentWorkspaceContext";
-import { ParentalGate } from "@/components/shared/ParentalGate";
+
+const HOLD_DURATION_MS = 3000;
 
 export default function ParentPrivacyPage() {
   const { data, refresh } = useParentWorkspace();
   const [updating, setUpdating] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [holdProgress, setHoldProgress] = useState(0);
   const [deletedBanner, setDeletedBanner] = useState(false);
+
+  const holdRafRef = useRef<number | null>(null);
+  const holdStartRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (holdRafRef.current) cancelAnimationFrame(holdRafRef.current);
+    };
+  }, []);
 
   if (!data) return null;
   const { settings } = data;
 
   const toggleSetting = async (
     key: "stripGpsMetadata" | "deleteRawPhotos",
-    nextVal: boolean,
+    nextVal: boolean
   ) => {
     setUpdating(true);
     try {
@@ -30,73 +42,162 @@ export default function ParentPrivacyPage() {
   };
 
   const handleDeleteAll = async () => {
-    await fetch("/api/parent/privacy", { method: "DELETE" });
-    setDeletedBanner(true);
-    await refresh();
+    if (deleting) return;
+    setDeleting(true);
+    try {
+      await fetch("/api/parent/privacy", { method: "DELETE" });
+      setDeletedBanner(true);
+      await refresh();
+    } finally {
+      setDeleting(false);
+      setHoldProgress(0);
+    }
+  };
+
+  const startHold = () => {
+    if (deleting) return;
+    holdStartRef.current = performance.now();
+    const tick = (now: number) => {
+      if (holdStartRef.current === null) return;
+      const pct = Math.min(
+        100,
+        ((now - holdStartRef.current) / HOLD_DURATION_MS) * 100
+      );
+      setHoldProgress(pct);
+      if (pct >= 100) {
+        holdStartRef.current = null;
+        void handleDeleteAll();
+      } else {
+        holdRafRef.current = requestAnimationFrame(tick);
+      }
+    };
+    holdRafRef.current = requestAnimationFrame(tick);
+  };
+
+  const cancelHold = () => {
+    holdStartRef.current = null;
+    if (holdRafRef.current) {
+      cancelAnimationFrame(holdRafRef.current);
+      holdRafRef.current = null;
+    }
+    setHoldProgress(0);
   };
 
   return (
-    <div className="max-w-xl space-y-6">
-      <h1 className="text-base font-semibold text-zinc-900">Privacy</h1>
+    <div className="space-y-7">
+      <div>
+        <h1 className="font-display text-[36px] leading-none text-[#3a2316]">
+          Privasi
+        </h1>
+        <p className="mt-2 font-kid text-[17px] text-[#3a2316]">
+          Foto anak aman sejak awal. Kedua pengaman ini menyala secara bawaan.
+        </p>
+      </div>
 
-      <section className="divide-y divide-zinc-200 rounded-xl border border-zinc-200 bg-white">
-        <label className="flex cursor-pointer items-center justify-between gap-4 p-4">
+      {/* Privacy Switches Card */}
+      <section className="divide-y-2 divide-[#e9dcb8] rounded-[20px] border-4 border-[#3a2316] bg-white shadow-[0_6px_0_#3a2316]">
+        {/* Toggle 1: Hapus Lokasi GPS Otomatis */}
+        <div className="flex items-center justify-between gap-6 p-7">
           <div>
-            <div className="text-sm font-medium text-zinc-900">
-              Hapus Metadata GPS Otomatis
-            </div>
-            <div className="text-xs text-zinc-500">
-              EXIF & lokasi dibuang di perangkat sebelum upload.
-            </div>
+            <h2 className="font-display text-[23px] leading-tight text-[#3a2316]">
+              Hapus Lokasi GPS Otomatis
+            </h2>
+            <p className="mt-1 font-kid text-[16px] text-[#6b5138]">
+              Lokasi dibuang di HP anak, sebelum foto dikirim.
+            </p>
           </div>
-          <input
-            type="checkbox"
-            disabled={updating}
-            checked={settings.stripGpsMetadata}
-            onChange={(e) => toggleSetting("stripGpsMetadata", e.target.checked)}
-            className="h-4 w-4 accent-zinc-900"
-          />
-        </label>
 
-        <label className="flex cursor-pointer items-center justify-between gap-4 p-4">
-          <div>
-            <div className="text-sm font-medium text-zinc-900">
-              Hapus Foto Mentah Setelah Validasi
-            </div>
-            <div className="text-xs text-zinc-500">
-              Foto mentah & gagal langsung dihapus; hanya foto valid tersimpan.
-            </div>
-          </div>
-          <input
-            type="checkbox"
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.stripGpsMetadata}
             disabled={updating}
-            checked={settings.deleteRawPhotos}
-            onChange={(e) => toggleSetting("deleteRawPhotos", e.target.checked)}
-            className="h-4 w-4 accent-zinc-900"
-          />
-        </label>
-      </section>
-
-      <section className="space-y-3 rounded-xl border border-red-200 bg-white p-5">
-        <div>
-          <h2 className="text-sm font-semibold text-red-700">
-            Hapus Semua Data Anak
-          </h2>
-          <p className="text-xs text-zinc-500">
-            Menghapus seluruh cerita, foto temuan, daftar latihan, dan sesi aktif.
-          </p>
+            onClick={() =>
+              void toggleSetting("stripGpsMetadata", !settings.stripGpsMetadata)
+            }
+            className={`relative flex h-[44px] w-[82px] shrink-0 items-center rounded-full border-[3.5px] border-[#3a2316] p-1 transition-colors disabled:opacity-60 ${
+              settings.stripGpsMetadata ? "bg-[#74c947]" : "bg-[#e5d5b5]"
+            }`}
+          >
+            <span
+              className={`h-[30px] w-[30px] rounded-full border-[3px] border-[#3a2316] bg-white transition-transform ${
+                settings.stripGpsMetadata ? "translate-x-[36px]" : "translate-x-0"
+              }`}
+            />
+          </button>
         </div>
 
-        <ParentalGate
-          label="Geser untuk Hapus Semua Data"
-          mode="slide"
-          variant="danger"
-          onUnlock={handleDeleteAll}
-        />
+        {/* Toggle 2: Hapus Foto Mentah & Foto Gagal */}
+        <div className="flex items-center justify-between gap-6 p-7">
+          <div>
+            <h2 className="font-display text-[23px] leading-tight text-[#3a2316]">
+              Hapus Foto Mentah & Foto Gagal
+            </h2>
+            <p className="mt-1 font-kid text-[16px] text-[#6b5138]">
+              Hanya foto temuan yang cocok yang masuk galeri.
+            </p>
+          </div>
 
-        {deletedBanner && (
-          <p className="text-xs text-green-700">Seluruh data anak dihapus.</p>
-        )}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.deleteRawPhotos}
+            disabled={updating}
+            onClick={() =>
+              void toggleSetting("deleteRawPhotos", !settings.deleteRawPhotos)
+            }
+            className={`relative flex h-[44px] w-[82px] shrink-0 items-center rounded-full border-[3.5px] border-[#3a2316] p-1 transition-colors disabled:opacity-60 ${
+              settings.deleteRawPhotos ? "bg-[#74c947]" : "bg-[#e5d5b5]"
+            }`}
+          >
+            <span
+              className={`h-[30px] w-[30px] rounded-full border-[3px] border-[#3a2316] bg-white transition-transform ${
+                settings.deleteRawPhotos ? "translate-x-[36px]" : "translate-x-0"
+              }`}
+            />
+          </button>
+        </div>
+      </section>
+
+      {/* Danger Zone: Hapus Semua Data Anak */}
+      <section className="flex flex-col justify-between gap-6 rounded-[20px] border-[3.5px] border-[#c93a28] bg-[#ffeae4] p-7 md:flex-row md:items-center">
+        <div className="max-w-[600px]">
+          <h2 className="font-display text-[24px] leading-tight text-[#a62819]">
+            Hapus Semua Data Anak
+          </h2>
+          <p className="mt-1.5 font-kid text-[16px] leading-[1.45] text-[#3a2316]">
+            Semua cerita, foto temuan, dan progres baca hilang. HP anak juga
+            langsung terputus. Ini tidak bisa dibatalkan.
+          </p>
+          {deletedBanner && (
+            <p className="mt-2 font-kid text-[15px] font-bold text-[#23641a]">
+              ✓ Seluruh data anak telah dihapus.
+            </p>
+          )}
+        </div>
+
+        <button
+          type="button"
+          disabled={deleting}
+          onPointerDown={startHold}
+          onPointerUp={cancelHold}
+          onPointerLeave={cancelHold}
+          onPointerCancel={cancelHold}
+          className="relative flex h-[56px] shrink-0 select-none items-center justify-center overflow-hidden rounded-[14px] border-[3px] border-[#3a2316] bg-[#c93a28] px-7 pb-0.5 font-display text-[20px] text-white shadow-[0_4px_0_#3a2316,inset_0_-5px_0_0_#8f2418] disabled:opacity-60"
+        >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 bg-[#7a1d12]/60 transition-[width] duration-75"
+            style={{ width: `${holdProgress}%` }}
+          />
+          <span className="relative z-10">
+            {deleting
+              ? "Menghapus..."
+              : holdProgress > 0
+                ? `Menahan... ${Math.ceil(((100 - holdProgress) / 100) * 3)} dtk`
+                : "Tahan 3 detik untuk menghapus"}
+          </span>
+        </button>
       </section>
     </div>
   );

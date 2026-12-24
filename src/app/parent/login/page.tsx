@@ -22,12 +22,14 @@ export default function ParentLoginPage() {
         body: JSON.stringify(
           overrideMode === "demo"
             ? { mode: "demo" }
-            : { mode, email, password },
+            : { mode, email, password }
         ),
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
-        setError(data.error ?? "Gagal masuk.");
+        setError(
+          data.error ?? "Email atau kata sandi salah. Coba periksa lagi."
+        );
         return;
       }
       router.push("/parent");
@@ -38,87 +40,183 @@ export default function ParentLoginPage() {
   };
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-6">
-      <div className="mb-6 flex items-center justify-between">
-        <Link href="/" className="text-sm font-semibold text-zinc-900">
-          Doodledo
-        </Link>
-        <Link href="/play" className="text-xs text-zinc-500 underline">
-          Child App
-        </Link>
-      </div>
-
-      <div className="rounded-xl border border-zinc-200 bg-white p-6">
-        <h1 className="text-lg font-semibold text-zinc-900">Parent Portal</h1>
-
-        <div className="mt-4 grid grid-cols-2 gap-1 rounded-lg bg-zinc-100 p-1 text-xs">
-          <button
-            type="button"
-            onClick={() => setMode("login")}
-            className={`rounded-md py-1.5 font-medium ${
-              mode === "login" ? "bg-white text-zinc-900" : "text-zinc-500"
-            }`}
+    <div className="relative flex min-h-dvh flex-col justify-between overflow-hidden bg-[#8fd3c8] font-kid text-[#3a2316]">
+      {/* Main 2-Column Content */}
+      <main className="relative z-10 mx-auto flex w-full max-w-[1120px] flex-1 flex-col items-center justify-center gap-10 px-6 py-12 lg:flex-row lg:gap-16">
+        {/* Left Brand & Sticker Showcase */}
+        <div className="flex max-w-[440px] flex-col items-center text-center">
+          <Link
+            href="/"
+            className="kid-title-stroke font-display text-[72px] leading-none text-[#ffc83d] sm:text-[84px]"
           >
-            Login
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("signup")}
-            className={`rounded-md py-1.5 font-medium ${
-              mode === "signup" ? "bg-white text-zinc-900" : "text-zinc-500"
-            }`}
-          >
-            Register
-          </button>
+            Doodledo
+          </Link>
+
+          <p className="mt-5 font-kid text-[20px] font-bold leading-[1.45] text-[#3a2316] sm:text-[21px]">
+            Simpan cerita, foto temuan, dan
+            <br />
+            progres baca anak di satu tempat.
+          </p>
+
+          <div className="mt-8 flex items-end justify-center gap-1">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/parent/oli-boat.svg"
+              alt="Oli perahu"
+              className="h-[116px] w-[116px] object-contain sm:h-[140px] sm:w-[140px]"
+            />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/kid/gigo-mascot.svg"
+              alt="Gigo monster ungu"
+              className="-mx-3 mb-2 h-[170px] w-[170px] object-contain sm:h-[210px] sm:w-[210px]"
+            />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/parent/zuzu-rocket.svg"
+              alt="Zuzu roket"
+              className="h-[116px] w-[116px] object-contain sm:h-[140px] sm:w-[140px]"
+            />
+          </div>
         </div>
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            submit();
-          }}
-          className="mt-4 space-y-3"
-        >
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="Email"
-            className="w-full rounded-lg border border-zinc-300 px-3 py-2.5 text-sm outline-none focus:border-zinc-900"
-          />
-          <input
-            type="password"
-            required
-            minLength={6}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Password"
-            className="w-full rounded-lg border border-zinc-300 px-3 py-2.5 text-sm outline-none focus:border-zinc-900"
-          />
+        {/* Right Folder-Tabbed Auth Card */}
+        <div className="w-full max-w-[440px]">
+          {/* Folder Tabs */}
+          <div role="tablist" className="flex gap-2 px-5">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "login"}
+              onClick={() => {
+                setMode("login");
+                setError(null);
+              }}
+              className={`h-[54px] flex-1 rounded-t-[16px] border-x-4 border-t-4 border-[#3a2316] font-display text-[22px] text-[#3a2316] transition-colors ${
+                mode === "login"
+                  ? "relative z-10 -mb-[4px] bg-[#fff7e3] pb-1"
+                  : "bg-[#f2ddb0] hover:bg-[#f7e7c4]"
+              }`}
+            >
+              Masuk
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "signup"}
+              onClick={() => {
+                setMode("signup");
+                setError(null);
+              }}
+              className={`h-[54px] flex-1 rounded-t-[16px] border-x-4 border-t-4 border-[#3a2316] font-display text-[22px] text-[#3a2316] transition-colors ${
+                mode === "signup"
+                  ? "relative z-10 -mb-[4px] bg-[#fff7e3] pb-1"
+                  : "bg-[#f2ddb0] hover:bg-[#f7e7c4]"
+              }`}
+            >
+              Daftar
+            </button>
+          </div>
 
-          {error && <p className="text-xs text-red-600">{error}</p>}
+          {/* Card Body */}
+          <section className="relative rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] p-7 shadow-[0_6px_0_#3a2316]">
+            <h1 className="font-display text-[30px] leading-[1.15] text-[#3a2316]">
+              {mode === "login" ? "Selamat datang kembali" : "Buat akun baru"}
+            </h1>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full rounded-lg bg-zinc-900 py-2.5 text-sm font-medium text-white disabled:opacity-40"
-          >
-            {mode === "login" ? "Login" : "Register"}
-          </button>
-        </form>
+            {/* 1b. Email atau sandi salah */}
+            {error && (
+              <div
+                role="alert"
+                className="mt-4 rounded-[12px] border-[3px] border-[#97380b] bg-[#ffe0c2] px-4 py-3 font-kid text-[16px] font-bold leading-[1.35] text-[#97380b]"
+              >
+                {error}
+              </div>
+            )}
 
-        <div className="mt-4 border-t border-zinc-200 pt-4">
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => submit("demo")}
-            className="w-full rounded-lg border border-zinc-300 py-2.5 text-sm font-medium text-zinc-800 hover:bg-zinc-50"
-          >
-            Demo Mode
-          </button>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submit();
+              }}
+              className="mt-5 space-y-4"
+            >
+              <label className="block">
+                <span className="font-kid text-[16px] font-bold text-[#3a2316]">
+                  Email
+                </span>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="nama@email.com"
+                  className={`mt-1.5 h-[54px] w-full rounded-[12px] border-[3px] bg-white px-3.5 font-kid text-[18px] text-[#3a2316] placeholder:text-[#757575] outline-none transition-colors ${
+                    error
+                      ? "border-[#c75f1b] focus:border-[#97380b]"
+                      : "border-[#3a2316] focus:border-[#2e4a7d]"
+                  }`}
+                />
+              </label>
+
+              <label className="block">
+                <span className="font-kid text-[16px] font-bold text-[#3a2316]">
+                  Kata sandi
+                </span>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Kata sandi"
+                  className={`mt-1.5 h-[54px] w-full rounded-[12px] border-[3px] bg-white px-3.5 font-kid text-[18px] text-[#3a2316] placeholder:text-[#757575] outline-none transition-colors ${
+                    error
+                      ? "border-[#c75f1b] focus:border-[#97380b]"
+                      : "border-[#3a2316] focus:border-[#2e4a7d]"
+                  }`}
+                />
+              </label>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="mt-2 flex h-[64px] w-full items-center justify-center rounded-[18px] border-4 border-[#3a2316] bg-[#74c947] pb-1 font-display text-[25px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#4e9c2b] transition-transform active:translate-y-[2px] disabled:opacity-60"
+              >
+                {loading
+                  ? "Memproses..."
+                  : mode === "login"
+                    ? "Masuk"
+                    : "Daftar"}
+              </button>
+            </form>
+
+            {/* Quick Demo Mode Trigger */}
+            <div className="mt-4 flex items-center justify-between pt-1 text-sm">
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => void submit("demo")}
+                className="font-kid font-bold text-[#6b3d22] underline hover:text-[#3a2316]"
+              >
+                Coba Mode Demo
+              </button>
+              <Link
+                href="/play"
+                className="font-kid text-[#6b5138] underline hover:text-[#3a2316]"
+              >
+                Ke Aplikasi Anak →
+              </Link>
+            </div>
+          </section>
         </div>
-      </div>
-    </main>
+      </main>
+
+      {/* Bottom Wooden Floor Strip */}
+      <div
+        aria-hidden="true"
+        className="h-[110px] w-full shrink-0 border-t-[6px] border-[#3a2316] bg-[#a8663a]"
+      />
+    </div>
   );
 }

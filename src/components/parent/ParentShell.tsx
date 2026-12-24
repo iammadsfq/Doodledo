@@ -15,10 +15,16 @@ import {
 import { useParentWorkspace } from "./ParentWorkspaceContext";
 
 const NAV_ITEMS = [
-  { href: "/parent", label: "Gallery" },
-  { href: "/parent/progress", label: "Progress" },
-  { href: "/parent/privacy", label: "Privacy" },
+  { href: "/parent", label: "Galeri" },
+  { href: "/parent/progress", label: "Progres Baca" },
+  { href: "/parent/privacy", label: "Privasi" },
 ];
+
+const AGE_WORD_HINTS: Record<number, string> = {
+  5: "Tiap bab akan berisi 20–30 kata.",
+  6: "Tiap bab akan berisi 30–45 kata.",
+  7: "Tiap bab akan berisi 45–60 kata.",
+};
 
 export function ParentShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -47,14 +53,14 @@ export function ParentShell({ children }: { children: React.ReactNode }) {
     if (!activeChild) return;
     await navigator.clipboard?.writeText(activeChild.pairingCode);
     setCopied(true);
-    window.setTimeout(() => setCopied(false), 1500);
+    window.setTimeout(() => setCopied(false), 1800);
   };
 
   const handleCopyChildLink = async () => {
     const url = `${window.location.origin}/play`;
     await navigator.clipboard?.writeText(url);
     setCopiedLink(true);
-    window.setTimeout(() => setCopiedLink(false), 1500);
+    window.setTimeout(() => setCopiedLink(false), 1800);
   };
 
   const handleRegenerateCode = async () => {
@@ -103,22 +109,34 @@ export function ParentShell({ children }: { children: React.ReactNode }) {
 
   if (loading || !data) {
     return (
-      <div className="flex min-h-dvh items-center justify-center text-sm text-zinc-500">
-        Loading...
+      <div className="flex min-h-dvh items-center justify-center bg-[#ddf0ea] font-kid text-[#3a2316]">
+        <div className="rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-7 py-5 font-display text-[24px] shadow-[0_6px_0_#3a2316]">
+          Memuat ruang orang tua...
+        </div>
       </div>
     );
   }
 
+  const codeDigits = (activeChild?.pairingCode ?? "000000")
+    .padEnd(6, "0")
+    .slice(0, 6)
+    .split("");
+  const hasStories = data.stories.length > 0;
+
   return (
-    <div className="min-h-dvh bg-[var(--bg)]">
-      <header className="border-b border-zinc-200 bg-white">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-6">
-            <Link href="/" className="text-base font-semibold text-zinc-900">
+    <div className="min-h-dvh bg-[#ddf0ea] font-kid text-[#3a2316]">
+      {/* Top Wood Header */}
+      <header className="border-b-[5px] border-[#3a2316] bg-[#6b3d22]">
+        <div className="mx-auto flex min-h-[88px] max-w-[1280px] flex-wrap items-center justify-between gap-4 px-5 py-3 lg:px-10">
+          <div className="flex flex-wrap items-center gap-6">
+            <Link
+              href="/"
+              className="kid-heading-stroke font-display text-[34px] leading-none text-[#ffc83d] sm:text-[36px]"
+            >
               Doodledo
             </Link>
 
-            <nav className="flex items-center gap-1">
+            <nav aria-label="Menu utama" className="flex items-center gap-2.5">
               {NAV_ITEMS.map((item) => {
                 const isActive =
                   item.href === "/parent"
@@ -130,10 +148,10 @@ export function ParentShell({ children }: { children: React.ReactNode }) {
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
+                    className={`flex h-[52px] items-center rounded-[13px] border-[3px] border-[#3a2316] px-4 font-display text-[20px] transition-colors ${
                       isActive
-                        ? "bg-zinc-900 text-white"
-                        : "text-zinc-600 hover:bg-zinc-100"
+                        ? "bg-[#fff7e3] text-[#3a2316]"
+                        : "bg-[#a8663a] text-[#fff7e3] hover:bg-[#b87344]"
                     }`}
                   >
                     {item.label}
@@ -143,149 +161,204 @@ export function ParentShell({ children }: { children: React.ReactNode }) {
             </nav>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Persistent Child Profile & 6-Digit Pairing Code */}
+          <div className="flex items-center gap-2.5">
             {activeChild && (
-              <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs">
-                <button
-                  type="button"
-                  onClick={openProfileModal}
-                  className="flex items-center gap-1 font-medium text-zinc-800 hover:underline"
-                >
-                  <User className="h-3.5 w-3.5" />
-                  <span>
-                    {activeChild.nickname} ({activeChild.ageYears} th)
-                  </span>
-                </button>
-                <span className="text-zinc-300">|</span>
-                <span className="font-mono text-sm font-semibold tracking-wider text-zinc-900">
-                  {activeChild.pairingCode}
+              <button
+                type="button"
+                onClick={openProfileModal}
+                className="flex h-[46px] items-center gap-2 rounded-[13px] border-[3px] border-[#3a2316] bg-[#ffc83d] px-4 pb-0.5 font-display text-[17px] text-[#3a2316] shadow-[0_3px_0_#3a2316,inset_0_-4px_0_0_#d99a12] transition-transform active:translate-y-[2px]"
+              >
+                <User className="h-5 w-5 stroke-[2.5]" />
+                <span>
+                  Profil Anak: {activeChild.nickname}, {activeChild.ageYears} th
                 </span>
-                <button
-                  type="button"
-                  onClick={handleCopyCode}
-                  className="rounded p-1 text-zinc-600 hover:bg-zinc-200"
-                  title="Copy Pairing Code"
-                >
-                  {copied ? (
-                    <Check className="h-3.5 w-3.5 text-green-700" />
-                  ) : (
-                    <Copy className="h-3.5 w-3.5" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleRegenerateCode}
-                  disabled={regenerating}
-                  className="rounded p-1 text-zinc-600 hover:bg-zinc-200 disabled:opacity-40"
-                  title="Buat Kode Baru (putus perangkat lama)"
-                >
-                  <RefreshCw
-                    className={`h-3.5 w-3.5 ${regenerating ? "animate-spin" : ""}`}
-                  />
-                </button>
-                <span className="text-zinc-300">|</span>
-                <button
-                  type="button"
-                  onClick={handleCopyChildLink}
-                  className="flex items-center gap-1 rounded px-1.5 py-0.5 text-zinc-600 hover:bg-zinc-200"
-                  title="Salin Link Mode Anak (/play)"
-                >
-                  {copiedLink ? (
-                    <Check className="h-3.5 w-3.5 text-green-700" />
-                  ) : (
-                    <Link2 className="h-3.5 w-3.5" />
-                  )}
-                  <span>Link Anak</span>
-                </button>
-              </div>
+              </button>
             )}
 
             <button
               type="button"
-              onClick={() => refresh()}
-              className="rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs text-zinc-500 hover:bg-zinc-50"
-              title="Refresh sync"
-            >
-              Synced
-            </button>
-
-            <button
-              type="button"
               onClick={handleLogout}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 hover:bg-zinc-50"
-              aria-label="Logout"
+              title="Keluar"
+              aria-label="Keluar"
+              className="flex h-[46px] w-[46px] items-center justify-center rounded-[13px] border-[3px] border-[#3a2316] bg-[#fff7e3] pb-0.5 text-[#3a2316] shadow-[0_3px_0_#3a2316,inset_0_-4px_0_0_#e3cb96] transition-transform active:translate-y-[2px]"
             >
-              <LogOut className="h-4 w-4" />
+              <LogOut className="h-5 w-5 stroke-[2.5]" />
             </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-6">{children}</main>
+      {/* Pairing Code Sub-bar */}
+      {activeChild && (
+        <div className="border-b-[3px] border-[#3a2316] bg-[#f2ddb0]">
+          <div className="mx-auto flex min-h-[75px] max-w-[1280px] flex-wrap items-center justify-between gap-3 px-5 py-3 lg:px-10">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="font-kid text-[17px] font-bold text-[#3a2316]">
+                Kode HP anak
+              </span>
 
-      {/* Child Profile Modal */}
-      {profileOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <form
-            onSubmit={handleSaveProfile}
-            className="w-full max-w-sm space-y-4 rounded-xl border border-zinc-200 bg-white p-5"
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold">Profil Anak</h2>
+              {/* 6 Individual Digit Boxes */}
+              <div className="flex items-center gap-[5px]">
+                {codeDigits.map((digit, idx) => (
+                  <span
+                    key={idx}
+                    className="flex h-[40px] w-[32px] items-center justify-center rounded-[8px] border-[3px] border-[#3a2316] bg-white font-display text-[21px] text-[#3a2316]"
+                  >
+                    {digit}
+                  </span>
+                ))}
+              </div>
+
+              {/* Action Buttons */}
               <button
                 type="button"
-                onClick={() => setProfileOpen(false)}
-                className="rounded p-1 text-zinc-500 hover:bg-zinc-100"
+                onClick={handleCopyCode}
+                className="flex h-[46px] items-center gap-2 rounded-[13px] border-[3px] border-[#3a2316] bg-[#fff7e3] px-3.5 pb-0.5 font-display text-[17px] text-[#3a2316] shadow-[0_3px_0_#3a2316,inset_0_-4px_0_0_#e3cb96] transition-transform active:translate-y-[2px]"
               >
-                <X className="h-4 w-4" />
+                {copied ? (
+                  <Check className="h-5 w-5 stroke-[2.5] text-[#23641a]" />
+                ) : (
+                  <Copy className="h-5 w-5 stroke-[2.2]" />
+                )}
+                <span>{copied ? "Tersalin!" : "Salin Kode"}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCopyChildLink}
+                className="flex h-[46px] items-center gap-2 rounded-[13px] border-[3px] border-[#3a2316] bg-[#fff7e3] px-3.5 pb-0.5 font-display text-[17px] text-[#3a2316] shadow-[0_3px_0_#3a2316,inset_0_-4px_0_0_#e3cb96] transition-transform active:translate-y-[2px]"
+              >
+                {copiedLink ? (
+                  <Check className="h-5 w-5 stroke-[2.5] text-[#23641a]" />
+                ) : (
+                  <Link2 className="h-5 w-5 stroke-[2.2]" />
+                )}
+                <span>{copiedLink ? "Link Tersalin!" : "Salin Link Anak"}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleRegenerateCode}
+                disabled={regenerating}
+                className="flex h-[46px] items-center gap-2 rounded-[13px] border-[3px] border-[#3a2316] bg-[#fff7e3] px-3.5 pb-0.5 font-display text-[17px] text-[#3a2316] shadow-[0_3px_0_#3a2316,inset_0_-4px_0_0_#e3cb96] transition-transform active:translate-y-[2px] disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`h-5 w-5 stroke-[2.2] ${regenerating ? "animate-spin" : ""}`}
+                />
+                <span>Buat Kode Baru</span>
               </button>
             </div>
 
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-zinc-600">
-                Nama Panggilan
+            {/* Sync Status Pill */}
+            <button
+              type="button"
+              onClick={() => refresh()}
+              title="Klik untuk sinkron ulang"
+              className="flex items-center gap-2 font-kid text-[16px] font-bold text-[#3a2316] hover:opacity-80"
+            >
+              <span>{hasStories ? "Tersinkron" : "Menunggu HP anak"}</span>
+              <span
+                className={`h-3.5 w-3.5 rounded-full border-2 border-[#3a2316] ${
+                  hasStories ? "bg-[#74c947]" : "bg-[#f58a42]"
+                }`}
+              />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Page Body */}
+      <main className="mx-auto max-w-[1280px] px-5 py-8 lg:px-10">
+        {children}
+      </main>
+
+      {/* 2c. Modal Profil Anak */}
+      {profileOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="profil-anak-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#3a2316]/55 p-4"
+        >
+          <form
+            onSubmit={handleSaveProfile}
+            className="relative w-full max-w-[460px] rounded-[20px] border-4 border-[#3a2316] bg-[#fff7e3] p-7 shadow-[0_8px_0_#3a2316]"
+          >
+            {/* Red Push-pin */}
+            <span
+              aria-hidden="true"
+              className="absolute -top-3 left-1/2 h-6 w-6 -translate-x-1/2 rounded-full border-4 border-[#3a2316] bg-[#c93a28]"
+            />
+
+            <div className="flex items-center justify-between">
+              <h2
+                id="profil-anak-title"
+                className="font-display text-[30px] leading-none text-[#3a2316]"
+              >
+                Profil anak
+              </h2>
+              <button
+                type="button"
+                onClick={() => setProfileOpen(false)}
+                aria-label="Tutup"
+                className="flex h-[44px] w-[44px] items-center justify-center rounded-[12px] border-[3px] border-[#3a2316] bg-[#fff7e3] pb-0.5 text-[#3a2316] shadow-[0_3px_0_#3a2316,inset_0_-4px_0_0_#e3cb96]"
+              >
+                <X className="h-5 w-5 stroke-[2.5]" />
+              </button>
+            </div>
+
+            <div className="mt-5">
+              <label
+                htmlFor="child-nickname-input"
+                className="block font-kid text-[16px] font-bold text-[#3a2316]"
+              >
+                Nama panggilan
               </label>
               <input
+                id="child-nickname-input"
                 type="text"
                 value={nickname}
                 onChange={(e) => setNickname(e.target.value)}
                 required
-                className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-zinc-900"
+                className="mt-1.5 h-[52px] w-full rounded-[12px] border-[3px] border-[#3a2316] bg-white px-3.5 font-kid text-[18px] text-[#3a2316] outline-none focus:border-[#2e4a7d]"
               />
             </div>
 
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-zinc-600">Usia</label>
-              <select
-                value={ageYears}
-                onChange={(e) => setAgeYears(Number(e.target.value))}
-                className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-zinc-900"
-              >
-                {[5, 6, 7].map((age) => (
-                  <option key={age} value={age}>
-                    {age} tahun
-                  </option>
-                ))}
-              </select>
+            <div className="mt-5">
+              <span className="block font-kid text-[16px] font-bold text-[#3a2316]">
+                Usia
+              </span>
+              <div className="mt-2 grid grid-cols-3 gap-2.5">
+                {[5, 6, 7].map((age) => {
+                  const selected = ageYears === age;
+                  return (
+                    <button
+                      key={age}
+                      type="button"
+                      onClick={() => setAgeYears(age)}
+                      className={`flex h-[54px] items-center justify-center rounded-[14px] border-[3px] border-[#3a2316] font-display text-[22px] text-[#3a2316] transition-colors ${
+                        selected
+                          ? "bg-[#ffc83d] shadow-[inset_0_-4px_0_0_#d99a12]"
+                          : "bg-white hover:bg-[#f2ddb0]/40"
+                      }`}
+                    >
+                      {age} th
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-2.5 font-kid text-[15px] text-[#6b5138]">
+                {AGE_WORD_HINTS[ageYears] ?? "Tiap bab akan berisi 30–45 kata."}
+              </p>
             </div>
 
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setProfileOpen(false)}
-                className="rounded-lg border border-zinc-200 px-4 py-2 text-xs font-medium text-zinc-700"
-              >
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={savingProfile}
-                className="rounded-lg bg-zinc-900 px-4 py-2 text-xs font-medium text-white disabled:opacity-40"
-              >
-                Simpan
-              </button>
-            </div>
+            <button
+              type="submit"
+              disabled={savingProfile}
+              className="mt-6 flex h-[60px] w-full items-center justify-center rounded-[16px] border-4 border-[#3a2316] bg-[#74c947] pb-1 font-display text-[24px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-6px_0_0_#4e9c2b] transition-transform active:translate-y-[2px] disabled:opacity-50"
+            >
+              {savingProfile ? "Menyimpan..." : "Simpan"}
+            </button>
           </form>
         </div>
       )}

@@ -2,8 +2,6 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { Camera, BookOpen, ChevronRight } from "lucide-react";
-import { PlayHeader } from "@/components/play/PlayHeader";
 import type { ChildProfile, Story } from "@/types/doodledo";
 
 export default function PlayHomePage() {
@@ -41,171 +39,420 @@ export default function PlayHomePage() {
     loadSession();
   }, [loadSession]);
 
-  const handlePair = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setSubmitting(true);
-    try {
-      const res = await fetch("/api/child/pair", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code }),
-      });
-      const data = (await res.json()) as { error?: string };
-      if (!res.ok) {
-        setError(data.error ?? "Kode tidak valid.");
-        return;
+  const submitPairing = useCallback(
+    async (codeToSubmit: string) => {
+      if (codeToSubmit.length !== 6 || submitting) return;
+      setError(null);
+      setSubmitting(true);
+      try {
+        const res = await fetch("/api/child/pair", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: codeToSubmit }),
+        });
+        const data = (await res.json()) as { error?: string };
+        if (!res.ok) {
+          setError(data.error ?? "Kodenya belum cocok. Minta kode baru, ya!");
+          return;
+        }
+        await loadSession();
+      } finally {
+        setSubmitting(false);
       }
-      await loadSession();
-    } finally {
-      setSubmitting(false);
-    }
-  };
+    },
+    [loadSession, submitting]
+  );
+
+  const handleDigit = useCallback((digit: string) => {
+    setError(null);
+    setCode((prev) => (prev.length < 6 ? prev + digit : prev));
+  }, []);
+
+  const handleBackspace = useCallback(() => {
+    setError(null);
+    setCode((prev) => prev.slice(0, -1));
+  }, []);
+
+  // Keyboard support for desktop testing
+  useEffect(() => {
+    if (child || loading) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key >= "0" && e.key <= "9") {
+        handleDigit(e.key);
+      } else if (e.key === "Backspace") {
+        handleBackspace();
+      } else if (e.key === "Enter" && code.length === 6) {
+        void submitPairing(code);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [child, loading, code, handleDigit, handleBackspace, submitPairing]);
 
   if (loading) {
     return (
-      <div className="flex flex-1 items-center justify-center p-6 text-sm text-zinc-500">
-        Loading...
+      <div className="relative flex flex-1 items-center justify-center bg-[#8fd3c8]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/assets/kid/room-bg.svg"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+        />
+        <div className="relative z-10 rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-6 py-4 font-display text-[24px] text-[#3a2316] shadow-[0_6px_0_#3a2316]">
+          Memuat...
+        </div>
       </div>
     );
   }
 
-  // Onboarding: Pairing Code 6 Digit
+  // 1. Masukkan Kode Orang Tua & 1b. Kode salah
   if (!child) {
+    const canSubmit = code.length === 6 && !submitting;
+    const digits = Array.from({ length: 6 }, (_, i) => code[i] ?? "");
+
     return (
-      <main className="flex flex-1 flex-col justify-between p-6">
-        <div className="flex items-center justify-between">
-          <Link href="/" className="text-sm font-semibold text-zinc-900">
-            Doodledo
-          </Link>
-          <Link href="/parent" className="text-xs text-zinc-500 underline">
-            Parent Portal
-          </Link>
-        </div>
+      <main className="relative flex flex-1 flex-col justify-between px-[22px] pb-[30px] pt-[44px]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/assets/kid/room-bg.svg"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+        />
 
-        <form onSubmit={handlePair} className="my-auto space-y-5">
-          <div>
-            <h1 className="text-2xl font-semibold text-zinc-900">
-              Pairing Code
-            </h1>
-            <p className="mt-1 text-sm text-zinc-500">
-              Masukkan 6 digit kode dari Parent Portal.
-            </p>
-          </div>
-
-          <input
-            type="text"
-            inputMode="numeric"
-            maxLength={6}
-            value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-            placeholder="000000"
-            className="w-full rounded-xl border border-zinc-300 bg-zinc-50 px-4 py-4 text-center font-mono text-3xl tracking-[0.4em] text-zinc-900 outline-none focus:border-zinc-900"
-            autoFocus
+        {/* Top Cream Card */}
+        <section className="relative z-10 rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-[18px] pb-[20px] pt-[26px] shadow-[0_6px_0_#3a2316]">
+          {/* Red Push-pin */}
+          <span
+            aria-hidden="true"
+            className="absolute -top-3 left-1/2 h-6 w-6 -translate-x-1/2 rounded-full border-4 border-[#3a2316] bg-[#c93a28]"
           />
 
-          {error && (
-            <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-              {error}
-            </p>
-          )}
+          <h1 className="font-display text-center text-[30px] leading-[1.15] text-[#3a2316]">
+            Minta kode ke Ayah
+            <br />
+            atau Ibu
+          </h1>
+          <p className="mt-2 font-kid text-center text-[19px] text-[#3a2316]">
+            Kodenya ada 6 angka.
+          </p>
 
+          {/* 6 Digit Boxes */}
+          <div className="mt-4 grid grid-cols-6 gap-[6px]">
+            {digits.map((d, idx) => {
+              const isFilled = d !== "";
+              const isActive = !error && idx === code.length;
+              const borderClass = error
+                ? "border-[#c75f1b] bg-white"
+                : isFilled
+                  ? "border-[#3a2316] bg-white"
+                  : isActive
+                    ? "border-[#2e4a7d] bg-[#f2ddb0]"
+                    : "border-[#3a2316] bg-[#f2ddb0]";
+              return (
+                <div
+                  key={idx}
+                  className={`flex h-[70px] items-center justify-center rounded-[12px] border-4 font-display text-[34px] text-[#3a2316] transition-colors ${borderClass}`}
+                >
+                  {d}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* 1b. Kode salah alert */}
+          {error && (
+            <div
+              role="alert"
+              className="mt-3.5 rounded-[12px] border-[3px] border-[#97380b] bg-[#ffe0c2] px-4 py-2.5 text-center font-kid text-[18px] font-bold leading-[1.35] text-[#97380b]"
+            >
+              Kodenya belum cocok. Minta kode baru, ya!
+            </div>
+          )}
+        </section>
+
+        {/* Wooden Keypad */}
+        <section
+          aria-label="Tombol angka"
+          className="relative z-10 my-auto mt-5 rounded-[18px] border-4 border-[#3a2316] bg-[#a8663a] p-[16px] shadow-[0_6px_0_#3a2316]"
+        >
+          <div className="grid grid-cols-3 gap-x-[12px] gap-y-[12px]">
+            {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((num) => (
+              <button
+                key={num}
+                type="button"
+                onClick={() => handleDigit(num)}
+                className="flex h-[60px] items-center justify-center rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] pb-1 font-display text-[30px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#e3cb96] transition-transform active:translate-y-[3px] active:shadow-[0_2px_0_#3a2316,inset_0_-4px_0_0_#e3cb96]"
+              >
+                {num}
+              </button>
+            ))}
+
+            {/* Empty left slot on bottom row */}
+            <div aria-hidden="true" />
+
+            {/* 0 Button */}
+            <button
+              type="button"
+              onClick={() => handleDigit("0")}
+              className="flex h-[60px] items-center justify-center rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] pb-1 font-display text-[30px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#e3cb96] transition-transform active:translate-y-[3px] active:shadow-[0_2px_0_#3a2316,inset_0_-4px_0_0_#e3cb96]"
+            >
+              0
+            </button>
+
+            {/* Backspace Button */}
+            <button
+              type="button"
+              onClick={handleBackspace}
+              aria-label="Hapus satu angka"
+              className="flex h-[60px] items-center justify-center rounded-[18px] border-4 border-[#3a2316] bg-[#f2ddb0] pb-1 shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#cdb27c] transition-transform active:translate-y-[3px] active:shadow-[0_2px_0_#3a2316,inset_0_-4px_0_0_#cdb27c]"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/assets/kid/icon-backspace.svg"
+                alt=""
+                className="h-8 w-8 object-contain"
+              />
+            </button>
+          </div>
+        </section>
+
+        {/* Bottom Masuk Button */}
+        <div className="relative z-10 mt-5">
           <button
-            type="submit"
-            disabled={code.length !== 6 || submitting}
-            className="w-full rounded-xl bg-zinc-900 py-3.5 text-base font-medium text-white disabled:opacity-40"
+            type="button"
+            disabled={!canSubmit}
+            onClick={() => void submitPairing(code)}
+            className={
+              canSubmit
+                ? "flex h-[74px] w-full items-center justify-center rounded-[18px] border-4 border-[#3a2316] bg-[#74c947] pb-1 font-display text-[30px] text-[#3a2316] shadow-[0_6px_0_#3a2316,inset_0_-8px_0_0_#4e9c2b] transition-transform active:translate-y-[3px] active:shadow-[0_3px_0_#3a2316,inset_0_-5px_0_0_#4e9c2b]"
+                : "flex h-[74px] w-full items-center justify-center rounded-[18px] border-4 border-[#a98f62] bg-[#f2ddb0] pb-1 font-display text-[30px] text-[#6b5138]"
+            }
           >
             {submitting ? "Memeriksa..." : "Masuk"}
           </button>
-
-          <button
-            type="button"
-            onClick={() => setCode("123456")}
-            className="w-full text-center text-xs text-zinc-500 underline"
-          >
-            Isi Demo Code (123456)
-          </button>
-        </form>
-
-        <div className="h-4" />
+        </div>
       </main>
     );
   }
 
-  return (
-    <div className="flex flex-1 flex-col">
-      <PlayHeader title={`Halo, ${child.nickname}`} unmasteredCount={unmasteredCount} />
+  // 2. Beranda Anak & 2b. Belum ada cerita
+  const featuredStory = stories[0] ?? null;
+  const otherStories = stories.slice(1);
+  const avatarImage = featuredStory?.characterImageUrl ?? null;
 
-      <main className="flex-1 space-y-5 p-4">
+  return (
+    <div className="relative flex flex-1 flex-col">
+      {/* Illustrated Room Background */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/assets/kid/room-bg.svg"
+        alt=""
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+      />
+
+      {/* Wood Top Bar */}
+      <header className="relative z-10 flex h-[85px] shrink-0 items-center gap-3 border-b-[5px] border-[#3a2316] bg-[#6b3d22] px-[18px]">
+        <div className="flex h-[54px] w-[54px] shrink-0 items-center justify-center overflow-hidden rounded-[14px] border-4 border-[#3a2316] bg-[#ffc83d]">
+          {avatarImage && (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={avatarImage}
+              alt={featuredStory?.characterName ?? child.nickname}
+              className="h-[42px] w-[42px] object-contain"
+            />
+          )}
+        </div>
+        <h1 className="truncate font-display text-[30px] leading-none text-[#fff7e3]">
+          Halo, {child.nickname}!
+        </h1>
+      </header>
+
+      {/* Main Content */}
+      <main className="relative z-10 flex flex-1 flex-col gap-5 px-[18px] pb-[22px] pt-[20px]">
+        {/* Big Green CTA: Foto Gambar Baru */}
         <Link
           href="/play/scan"
-          className="flex items-center justify-between rounded-xl border-2 border-zinc-900 bg-zinc-900 p-5 text-white"
+          className="flex h-[126px] w-full items-center gap-4 rounded-[22px] border-4 border-[#3a2316] bg-[#74c947] px-[18px] pb-2 shadow-[0_6px_0_#3a2316,inset_0_-9px_0_0_#4e9c2b] transition-transform active:translate-y-[3px] active:shadow-[0_3px_0_#3a2316,inset_0_-5px_0_0_#4e9c2b]"
         >
-          <div className="flex items-center gap-3">
-            <Camera className="h-6 w-6" />
-            <div>
-              <div className="text-base font-semibold">Scan Karakter</div>
-              <div className="text-xs text-zinc-300">Foto gambar kertas</div>
-            </div>
+          <div className="flex h-[90px] w-[90px] shrink-0 items-center justify-center rounded-full border-4 border-[#3a2316] bg-[#fff7e3]">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/kid/icon-camera.svg"
+              alt=""
+              className="h-[50px] w-[50px] object-contain"
+            />
           </div>
-          <ChevronRight className="h-5 w-5" />
+          <span className="font-display text-[33px] leading-[1.08] text-[#3a2316]">
+            Foto Gambar
+            <br />
+            Baru
+          </span>
         </Link>
 
-        <Link
-          href="/play/practice"
-          className="flex items-center justify-between rounded-xl border border-zinc-200 bg-zinc-50 p-4"
-        >
-          <div className="flex items-center gap-3">
-            <BookOpen className="h-5 w-5 text-zinc-700" />
-            <div>
-              <div className="text-sm font-semibold text-zinc-900">
-                Kata Perlu Latihan
-              </div>
-              <div className="text-xs text-zinc-500">
-                {unmasteredCount > 0 ? `${unmasteredCount} kata` : "Semua sudah bisa"}
-              </div>
+        {/* Empty State (2b. Belum ada cerita) */}
+        {stories.length === 0 ? (
+          <div className="flex flex-1 flex-col items-center justify-between pt-8">
+            <div className="relative w-full rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-6 py-7 text-center shadow-[0_6px_0_#3a2316]">
+              <span
+                aria-hidden="true"
+                className="absolute -top-3 left-1/2 h-6 w-6 -translate-x-1/2 rounded-full border-4 border-[#3a2316] bg-[#c93a28]"
+              />
+              <h2 className="font-display text-[28px] leading-[1.2] text-[#3a2316]">
+                Belum ada cerita
+              </h2>
+              <p className="mt-2 font-kid text-[21px] leading-[1.45] text-[#3a2316]">
+                Ambil kertas dan krayon.
+                <br />
+                Gambar tokohmu, lalu foto!
+              </p>
+            </div>
+
+            <div className="mb-6 mt-6 flex h-[190px] w-[250px] items-center justify-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/assets/kid/empty-paper-crayon.svg"
+                alt="Kertas kosong dan krayon"
+                className="h-full w-full object-contain"
+              />
             </div>
           </div>
-          <ChevronRight className="h-4 w-4 text-zinc-500" />
-        </Link>
+        ) : (
+          <>
+            {/* Yellow CTA: Latihan Kata */}
+            <Link
+              href="/play/practice"
+              className="relative flex h-[68px] w-full items-center justify-center gap-3 rounded-[18px] border-4 border-[#3a2316] bg-[#ffc83d] pb-1 shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#d99a12] transition-transform active:translate-y-[3px] active:shadow-[0_2px_0_#3a2316,inset_0_-4px_0_0_#d99a12]"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/assets/kid/icon-book-practice.svg"
+                alt=""
+                className="h-8 w-8 object-contain"
+              />
+              <span className="font-display text-[26px] text-[#3a2316]">
+                Latihan Kata
+              </span>
+              {unmasteredCount > 0 && (
+                <span className="absolute -right-[6px] -top-[14px] flex h-[40px] min-w-[42px] items-center justify-center rounded-full border-4 border-[#3a2316] bg-[#c93a28] px-2 font-display text-[21px] text-white">
+                  {unmasteredCount}
+                </span>
+              )}
+            </Link>
 
-        <section className="space-y-2.5">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-            Cerita
-          </h2>
+            {/* Dark Wood Ceritaku Shelf */}
+            <section className="flex flex-1 flex-col rounded-[20px] border-4 border-[#3a2316] bg-[#6b3d22] p-[14px]">
+              <h2 className="font-display text-[25px] leading-none text-[#ffc83d]">
+                Ceritaku
+              </h2>
 
-          {stories.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-zinc-300 p-6 text-center text-sm text-zinc-500">
-              Belum ada cerita.
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {stories.map((story) => (
+              {/* Featured Story Card */}
+              {featuredStory && (
                 <Link
-                  key={story.id}
-                  href={`/play/story/${story.id}`}
-                  className="flex items-center gap-3 rounded-xl border border-zinc-200 bg-white p-3 hover:border-zinc-400"
+                  href={`/play/story/${featuredStory.id}`}
+                  className="mt-3 flex min-h-[163px] items-center justify-between gap-3 rounded-[16px] border-4 border-[#3a2316] bg-[#a8663a] p-3 shadow-[0_6px_0_#3a2316] transition-transform active:translate-y-[2px]"
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={story.characterImageUrl}
-                    alt={story.characterName}
-                    className="h-12 w-12 rounded-lg border border-zinc-100 bg-zinc-50 object-contain p-1"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-semibold text-zinc-900">
-                      {story.title}
-                    </div>
-                    <div className="text-xs text-zinc-500">
-                      {story.characterName} · {story.completedChapters}/{story.totalChapters} bab
+                  <div className="flex min-w-0 flex-1 flex-col justify-between self-stretch py-0.5">
+                    <span className="inline-flex w-fit items-center rounded-[8px] border-[3px] border-[#3a2316] bg-[#ffc83d] px-2.5 py-0.5 font-display text-[18px] leading-none text-[#3a2316]">
+                      Bab{" "}
+                      {Math.min(
+                        featuredStory.completedChapters + 1,
+                        featuredStory.totalChapters
+                      )}
+                    </span>
+
+                    <h3 className="mt-2 line-clamp-3 font-display text-[21px] leading-[1.15] text-[#fff7e3]">
+                      {featuredStory.title}
+                    </h3>
+
+                    <div className="mt-2.5 flex items-center gap-[5px]">
+                      {Array.from(
+                        { length: Math.max(featuredStory.totalChapters, 5) },
+                        (_, idx) => (
+                          <span
+                            key={idx}
+                            className={`h-4 w-4 rounded-full border-[3px] border-[#3a2316] ${
+                              idx < featuredStory.completedChapters
+                                ? "bg-[#74c947]"
+                                : "bg-[#fff7e3]"
+                            }`}
+                          />
+                        )
+                      )}
                     </div>
                   </div>
-                  <ChevronRight className="h-4 w-4 text-zinc-400" />
+
+                  {/* Polaroid Character Frame */}
+                  <div className="shrink-0 rotate-3">
+                    <div className="flex h-[122px] w-[118px] items-center justify-center rounded-[4px] border-[7px] border-[#fff7e3] bg-[#2e4a7d] shadow-[0_0_0_4px_#3a2316]">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={featuredStory.characterImageUrl}
+                        alt={featuredStory.characterName}
+                        className="h-[92px] w-[92px] object-contain"
+                      />
+                    </div>
+                  </div>
                 </Link>
-              ))}
-            </div>
-          )}
-        </section>
+              )}
+
+              {/* Other Stories Grid */}
+              {otherStories.length > 0 && (
+                <div className="mt-5 grid grid-cols-2 gap-3.5 pb-1">
+                  {otherStories.map((story, idx) => {
+                    const isEven = idx % 2 === 0;
+                    return (
+                      <Link
+                        key={story.id}
+                        href={`/play/story/${story.id}`}
+                        className={`relative flex flex-col rounded-[8px] border-4 border-[#3a2316] bg-[#fff7e3] p-2 pb-2.5 shadow-[0_5px_0_#3a2316] transition-transform active:translate-y-[2px] ${
+                          isEven ? "-rotate-[1.5deg]" : "rotate-[1.2deg]"
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="absolute -top-3 left-1/2 h-6 w-6 -translate-x-1/2 rounded-full border-4 border-[#3a2316] bg-[#c93a28]"
+                        />
+                        <div
+                          className={`flex h-[114px] w-full items-center justify-center rounded-[4px] border-[3px] border-[#3a2316] ${
+                            isEven ? "bg-[#8fd3c8]" : "bg-[#2e4a7d]"
+                          }`}
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={story.characterImageUrl}
+                            alt={story.characterName}
+                            className="h-[96px] w-[96px] object-contain"
+                          />
+                        </div>
+                        <p className="mt-2 truncate font-kid text-[17px] font-bold leading-[1.2] text-[#3a2316]">
+                          {story.title}
+                        </p>
+                        <div className="mt-1.5 flex items-center gap-[5px]">
+                          {Array.from(
+                            { length: Math.max(story.totalChapters, 5) },
+                            (_, dotIdx) => (
+                              <span
+                                key={dotIdx}
+                                className={`h-3.5 w-3.5 rounded-full border-[3px] border-[#3a2316] ${
+                                  dotIdx < story.completedChapters
+                                    ? "bg-[#74c947]"
+                                    : "bg-[#fff7e3]"
+                                }`}
+                              />
+                            )
+                          )}
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </>
+        )}
       </main>
     </div>
   );

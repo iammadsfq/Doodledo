@@ -4,8 +4,8 @@ export default function PlayLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-dvh bg-zinc-100">
-      <div className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white sm:border-x sm:border-zinc-200">
+    <div className="min-h-dvh bg-[#2a1c14] sm:py-4">
+      <div className="relative mx-auto flex min-h-dvh w-full max-w-[430px] flex-col overflow-hidden bg-[#8fd3c8] font-kid text-[#3a2316] sm:min-h-[844px] sm:rounded-[28px] sm:border-4 sm:border-[#3a2316] sm:shadow-2xl">
         {children}
       </div>
     </div>

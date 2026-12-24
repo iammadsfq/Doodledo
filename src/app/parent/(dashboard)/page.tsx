@@ -3,112 +3,202 @@
 import Link from "next/link";
 import { useParentWorkspace } from "@/components/parent/ParentWorkspaceContext";
 
+const FRAME_COLORS = ["bg-[#2e4a7d]", "bg-[#8fd3c8]", "bg-[#9575df]"];
+const CARD_TILTS = ["-rotate-[0.7deg]", "rotate-[0.5deg]", "-rotate-[0.4deg]"];
+
 export default function ParentGalleryPage() {
   const { data } = useParentWorkspace();
   if (!data) return null;
 
-  const { stories, summary } = data;
+  const { stories, children } = data;
+  const activeChild = children[0];
+  const childName = activeChild?.nickname ?? "Anak";
+
+  const totalCompletedChapters = stories.reduce(
+    (sum, s) => sum + s.completedChapters,
+    0
+  );
 
   return (
-    <div className="space-y-6">
-      {/* 3-Metric Summary Strip */}
-      <section className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-zinc-200 bg-white p-4">
-          <div className="text-xs text-zinc-500">Cerita Selesai</div>
-          <div className="mt-1 text-2xl font-semibold text-zinc-900">
-            {summary.completedStories}
-            <span className="ml-1 text-xs font-normal text-zinc-500">
-              / {summary.totalStories}
-            </span>
-          </div>
-        </div>
+    <div className="space-y-7">
+      <h1 className="font-display text-[36px] leading-none text-[#3a2316]">
+        Cerita {childName}
+      </h1>
 
-        <div className="rounded-xl border border-zinc-200 bg-white p-4">
-          <div className="text-xs text-zinc-500">Akurasi Baca</div>
-          <div className="mt-1 text-2xl font-semibold text-zinc-900">
-            {summary.readingAccuracyAvg}%
-          </div>
-        </div>
+      {/* 2b. Belum ada cerita */}
+      {stories.length === 0 ? (
+        <section className="flex flex-col items-center justify-between gap-8 rounded-[20px] border-4 border-[#3a2316] bg-white p-8 shadow-[0_6px_0_#3a2316] md:flex-row md:px-10 md:py-10">
+          <div className="max-w-[540px] space-y-6">
+            <h2 className="font-display text-[28px] leading-[1.2] text-[#3a2316]">
+              Belum ada cerita. Hubungkan HP anak dulu, yuk.
+            </h2>
 
-        <Link
-          href="/parent/progress"
-          className="rounded-xl border border-zinc-200 bg-white p-4 hover:border-zinc-400"
-        >
-          <div className="text-xs text-zinc-500">Kata Perlu Latihan</div>
-          <div className="mt-1 text-2xl font-semibold text-zinc-900">
-            {summary.wordsNeedPractice}
-          </div>
-        </Link>
-      </section>
-
-      {/* Gallery Grid */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h1 className="text-base font-semibold text-zinc-900">
-            Story Gallery
-          </h1>
-          <Link
-            href="/play"
-            className="text-xs text-zinc-500 underline hover:text-zinc-900"
-          >
-            Open Child App →
-          </Link>
-        </div>
-
-        {stories.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-zinc-300 bg-white p-10 text-center">
-            <p className="text-sm font-medium text-zinc-800">
-              Belum ada cerita.
-            </p>
-            <p className="mt-1 text-xs text-zinc-500">
-              Masukkan Pairing Code di Child App untuk mulai scan karakter.
-            </p>
-          </div>
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {stories.map((story) => (
-              <Link
-                key={story.id}
-                href={`/parent/stories/${story.id}`}
-                className="flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white transition hover:border-zinc-400"
-              >
-                <div className="flex h-40 items-center justify-center border-b border-zinc-100 bg-zinc-50 p-4">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={story.characterImageUrl}
-                    alt={story.characterName}
-                    className="max-h-full max-w-full object-contain"
-                  />
+            <ol className="space-y-4">
+              <li className="flex items-start gap-3.5">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-[3px] border-[#3a2316] bg-[#ffc83d] font-display text-[20px] text-[#3a2316]">
+                  1
+                </span>
+                <div>
+                  <div className="font-kid text-[18px] font-bold text-[#3a2316]">
+                    Tekan Salin Link Anak
+                  </div>
+                  <p className="font-kid text-[16px] text-[#6b5138]">
+                    Kirim tautannya ke HP yang dipakai anak.
+                  </p>
                 </div>
-                <div className="space-y-2 p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <h2 className="text-sm font-semibold text-zinc-900">
+              </li>
+
+              <li className="flex items-start gap-3.5">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-[3px] border-[#3a2316] bg-[#ffc83d] font-display text-[20px] text-[#3a2316]">
+                  2
+                </span>
+                <div>
+                  <div className="font-kid text-[18px] font-bold text-[#3a2316]">
+                    Buka tautan di HP anak
+                  </div>
+                  <p className="font-kid text-[16px] text-[#6b5138]">
+                    Pilih Aplikasi Anak.
+                  </p>
+                </div>
+              </li>
+
+              <li className="flex items-start gap-3.5">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-[3px] border-[#3a2316] bg-[#ffc83d] font-display text-[20px] text-[#3a2316]">
+                  3
+                </span>
+                <div>
+                  <div className="font-kid text-[18px] font-bold text-[#3a2316]">
+                    Masukkan 6 angka kode
+                  </div>
+                  <p className="font-kid text-[16px] text-[#6b5138]">
+                    Kodenya ada di bagian atas halaman ini.
+                  </p>
+                </div>
+              </li>
+            </ol>
+          </div>
+
+          <div className="flex h-[210px] w-[210px] shrink-0 items-center justify-center">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/kid/gigo-mascot.svg"
+              alt="Gigo"
+              className="h-full w-full object-contain"
+            />
+          </div>
+        </section>
+      ) : (
+        <>
+          {/* 3 Colorful Summary Cards */}
+          <section className="grid gap-5 sm:grid-cols-3">
+            <div className="rounded-[18px] border-4 border-[#3a2316] bg-[#ffc83d] px-6 py-5 shadow-[0_5px_0_#3a2316]">
+              <div className="font-display text-[44px] leading-none text-[#3a2316]">
+                {stories.length}
+              </div>
+              <div className="mt-1.5 font-kid text-[17px] font-bold text-[#3a2316]">
+                Cerita dibuat
+              </div>
+            </div>
+
+            <div className="rounded-[18px] border-4 border-[#3a2316] bg-[#8fd3c8] px-6 py-5 shadow-[0_5px_0_#3a2316]">
+              <div className="font-display text-[44px] leading-none text-[#3a2316]">
+                {totalCompletedChapters}
+              </div>
+              <div className="mt-1.5 font-kid text-[17px] font-bold text-[#3a2316]">
+                Bab selesai
+              </div>
+            </div>
+
+            <div className="rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-6 py-5 shadow-[0_5px_0_#3a2316]">
+              <div className="font-display text-[44px] leading-none text-[#3a2316]">
+                {totalCompletedChapters}
+              </div>
+              <div className="mt-1.5 font-kid text-[17px] font-bold text-[#3a2316]">
+                Foto temuan
+              </div>
+            </div>
+          </section>
+
+          {/* Polaroid Story Cards Grid */}
+          <section className="grid gap-6 pt-2 sm:grid-cols-2 lg:grid-cols-3">
+            {stories.map((story, idx) => {
+              const frameBg = FRAME_COLORS[idx % FRAME_COLORS.length];
+              const tiltClass = CARD_TILTS[idx % CARD_TILTS.length];
+              const totalDots = Math.max(story.totalChapters, 5);
+
+              return (
+                <Link
+                  key={story.id}
+                  href={`/parent/stories/${story.id}`}
+                  className={`group relative flex flex-col rounded-[14px] border-4 border-[#3a2316] bg-[#fff7e3] p-4 shadow-[0_6px_0_#3a2316] transition-transform hover:-translate-y-1 ${tiltClass}`}
+                >
+                  {/* Red Push-pin */}
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-3 left-1/2 h-6 w-6 -translate-x-1/2 rounded-full border-4 border-[#3a2316] bg-[#c93a28]"
+                  />
+
+                  {/* Character Frame */}
+                  <div
+                    className={`flex h-[220px] w-full items-center justify-center rounded-[8px] border-[3px] border-[#3a2316] p-4 ${frameBg}`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={story.characterImageUrl}
+                      alt={story.characterName}
+                      className="max-h-full max-w-full object-contain"
+                    />
+                  </div>
+
+                  {/* Story Meta */}
+                  <div className="mt-4 flex flex-1 flex-col justify-between">
+                    <h2 className="font-display text-[23px] leading-[1.2] text-[#3a2316]">
                       {story.title}
                     </h2>
-                    <span className="shrink-0 rounded border border-zinc-200 px-1.5 py-0.5 text-[11px] text-zinc-600">
-                      {story.completedChapters}/{story.totalChapters} bab
-                    </span>
+
+                    <div className="mt-4 space-y-2">
+                      <p className="font-kid text-[15px] text-[#6b5138]">
+                        {new Date(story.createdAt).toLocaleDateString("id-ID", {
+                          day: "numeric",
+                          month: "long",
+                          year: "numeric",
+                        })}
+                      </p>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-1">
+                            {Array.from({ length: totalDots }, (_, dotIdx) => (
+                              <span
+                                key={dotIdx}
+                                className={`h-3.5 w-3.5 rounded-full border-[2.5px] border-[#3a2316] ${
+                                  dotIdx < story.completedChapters
+                                    ? "bg-[#74c947]"
+                                    : "bg-[#fff7e3]"
+                                }`}
+                              />
+                            ))}
+                          </div>
+                          <span className="font-kid text-[15px] font-bold text-[#3a2316]">
+                            {story.completedChapters} dari {story.totalChapters}{" "}
+                            bab
+                          </span>
+                        </div>
+
+                        {story.readingAccuracyAvg !== null && (
+                          <span className="shrink-0 rounded-[8px] bg-[#ddf3c8] px-2.5 py-0.5 font-kid text-[15px] font-bold text-[#23641a]">
+                            {story.readingAccuracyAvg}% tepat
+                          </span>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                  <div className="flex items-center justify-between text-xs text-zinc-500">
-                    <span>
-                      {new Date(story.createdAt).toLocaleDateString("id-ID", {
-                        day: "numeric",
-                        month: "short",
-                      })}
-                    </span>
-                    <span>
-                      Baca:{" "}
-                      {story.readingAccuracyAvg !== null
-                        ? `${story.readingAccuracyAvg}%`
-                        : "-"}
-                    </span>
-                  </div>
-                </div>
-              </Link>
-            ))}
-          </div>
-        )}
-      </section>
+                </Link>
+              );
+            })}
+          </section>
+        </>
+      )}
     </div>
   );
 }

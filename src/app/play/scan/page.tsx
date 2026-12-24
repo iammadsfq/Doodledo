@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Camera, Mic, MicOff, RotateCcw, Upload, Sparkles } from "lucide-react";
 import { PlayHeader } from "@/components/play/PlayHeader";
 import { CharacterSprite } from "@/components/play/CharacterSprite";
 import { SpeechStatusBar } from "@/components/play/SpeechStatusBar";
@@ -26,8 +25,12 @@ export default function ScanCharacterPage() {
   const [characterName, setCharacterName] = useState("");
   const [characterType, setCharacterType] = useState("teman");
   const [archetype, setArchetype] = useState<MotionArchetype>("bouncy");
-  const [dominantColors, setDominantColors] = useState<string[]>(["#18181b"]);
-  const [suggestedNames, setSuggestedNames] = useState<string[]>(["Kiko", "Bobo", "Milo"]);
+  const [dominantColors, setDominantColors] = useState<string[]>(["#8b6be8"]);
+  const [suggestedNames, setSuggestedNames] = useState<string[]>([
+    "Gigo",
+    "Bubu",
+    "Momo",
+  ]);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -36,7 +39,7 @@ export default function ScanCharacterPage() {
       const firstWord = text.trim().split(/\s+/)[0] ?? "";
       if (firstWord) {
         setCharacterName(
-          firstWord.charAt(0).toUpperCase() + firstWord.slice(1).toLowerCase(),
+          firstWord.charAt(0).toUpperCase() + firstWord.slice(1).toLowerCase()
         );
       }
     },
@@ -49,7 +52,7 @@ export default function ScanCharacterPage() {
     async function startCamera() {
       setCameraError(null);
       if (!navigator.mediaDevices?.getUserMedia) {
-        setCameraError("Kamera tidak tersedia.");
+        setCameraError("Kameranya belum bisa dipakai");
         return;
       }
       try {
@@ -66,7 +69,7 @@ export default function ScanCharacterPage() {
           videoRef.current.srcObject = stream;
         }
       } catch {
-        setCameraError("Izin kamera tidak aktif. Gunakan Upload atau Sample.");
+        setCameraError("Kameranya belum bisa dipakai");
       }
     }
 
@@ -107,13 +110,15 @@ export default function ScanCharacterPage() {
         setCharacterType(data.analysis.characterType);
         setArchetype(data.analysis.motionArchetype);
         setDominantColors(data.analysis.dominantColors);
-        setSuggestedNames(data.analysis.suggestedNames);
+        if (data.analysis.suggestedNames?.length) {
+          setSuggestedNames(data.analysis.suggestedNames.slice(0, 3));
+        }
         if (!characterName && data.analysis.suggestedNames[0]) {
           setCharacterName(data.analysis.suggestedNames[0]);
         }
       }
     } catch {
-      setError("Gagal memproses gambar.");
+      setError("Gagal memproses gambar. Coba lagi, ya!");
     } finally {
       setProcessing(false);
       setAnalyzing(false);
@@ -129,7 +134,7 @@ export default function ScanCharacterPage() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     ctx.drawImage(video, 0, 0);
-    processAndAnalyze(canvas.toDataURL("image/png"));
+    void processAndAnalyze(canvas.toDataURL("image/png"));
   };
 
   const handleCreateStory = async () => {
@@ -137,7 +142,7 @@ export default function ScanCharacterPage() {
     setStep("generating");
     setError(null);
 
-    const finalName = characterName.trim() || suggestedNames[0] || "Kiko";
+    const finalName = characterName.trim() || suggestedNames[0] || "Gigo";
 
     try {
       const res = await fetch("/api/ai/generate-story", {
@@ -155,200 +160,390 @@ export default function ScanCharacterPage() {
       const data = (await res.json()) as { story: { id: number } };
       router.push(`/play/ar/${data.story.id}`);
     } catch {
-      setError("Gagal membuat cerita. Coba lagi.");
+      setError("Gagal membuat cerita. Coba lagi, ya!");
       setStep("preview");
     }
   };
 
-  return (
-    <div className="flex flex-1 flex-col">
-      <PlayHeader title="Scan Karakter" backHref="/play" />
+  const hiddenFileInput = (
+    <input
+      ref={fileInputRef}
+      type="file"
+      accept="image/*"
+      className="hidden"
+      onChange={(e) => {
+        const file = e.target.files?.[0];
+        if (file) void processAndAnalyze(file);
+        e.target.value = "";
+      }}
+    />
+  );
 
-      {step === "camera" && (
-        <main className="flex flex-1 flex-col p-4">
-          <div className="relative flex flex-1 items-center justify-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-900">
-            {!cameraError ? (
-              <video
-                ref={videoRef}
-                autoPlay
-                playsInline
-                muted
-                className="h-full w-full object-cover"
+  // 3d. Menyiapkan cerita
+  if (step === "generating") {
+    return (
+      <main className="relative flex flex-1 flex-col items-center justify-center px-6 text-center">
+        {/* Starry Night Room Background */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/assets/kid/room-window-night.png"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+        />
+
+        <div className="relative z-10 flex w-full flex-col items-center">
+          <div className="flex h-[210px] w-[210px] items-center justify-center">
+            {croppedImage ? (
+              <CharacterSprite
+                src={croppedImage}
+                alt={characterName || "Tokoh"}
+                archetype={archetype}
+                state="idle"
+                size="md"
               />
             ) : (
-              <div className="px-6 text-center text-xs text-zinc-300">
-                {cameraError}
-              </div>
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src="/assets/kid/gigo-mascot.svg"
+                alt=""
+                className="h-[206px] w-[206px] object-contain"
+              />
             )}
-
-            {/* Corner paper guide */}
-            <div className="pointer-events-none absolute inset-6 rounded-lg border-2 border-dashed border-white/70" />
           </div>
 
-          <div className="mt-4 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-zinc-300 py-3 text-sm font-medium text-zinc-800"
-            >
-              <Upload className="h-4 w-4" />
-              <span>Upload</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleCapture}
-              disabled={Boolean(cameraError) || processing}
-              className="flex h-14 w-14 items-center justify-center rounded-full bg-zinc-900 text-white disabled:opacity-40"
-              aria-label="Capture"
-            >
-              <Camera className="h-6 w-6" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => processAndAnalyze("/demo/dragon-doodle.svg")}
-              disabled={processing}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-zinc-300 py-3 text-sm font-medium text-zinc-800"
-            >
-              <Sparkles className="h-4 w-4" />
-              <span>Sample</span>
-            </button>
+          <div className="mt-6 w-full rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-6 py-7 shadow-[0_6px_0_#3a2316]">
+            <p className="font-display text-[28px] leading-[1.25] text-[#3a2316]">
+              Menyiapkan cerita
+              <br />
+              untuk {characterName.trim() || suggestedNames[0] || "Gigo"}…
+            </p>
+            <div className="mt-4 flex items-center justify-center gap-3">
+              <span className="h-5 w-5 animate-bounce rounded-full border-4 border-[#3a2316] bg-[#74c947] [animation-delay:0ms]" />
+              <span className="h-5 w-5 animate-bounce rounded-full border-4 border-[#3a2316] bg-[#ffc83d] [animation-delay:150ms]" />
+              <span className="h-5 w-5 animate-bounce rounded-full border-4 border-[#3a2316] bg-[#f58a42] [animation-delay:300ms]" />
+            </div>
           </div>
+        </div>
+      </main>
+    );
+  }
 
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file) processAndAnalyze(file);
-            }}
-          />
-        </main>
-      )}
+  // 3b. Pratinjau & nama
+  if (step === "preview" && croppedImage) {
+    const displayName = characterName.trim() || suggestedNames[0] || "Gigo";
 
-      {step === "preview" && croppedImage && (
-        <main className="flex flex-1 flex-col justify-between gap-4 p-4">
-          <div className="flex flex-col items-center rounded-xl border border-zinc-200 bg-zinc-50 py-6">
+    return (
+      <div className="relative flex flex-1 flex-col">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/assets/kid/room-bg.svg"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+        />
+
+        <PlayHeader
+          title="Siapa namanya?"
+          onBack={() => {
+            setCroppedImage(null);
+            setStep("camera");
+          }}
+        />
+
+        <main className="relative z-10 flex flex-1 flex-col justify-between px-5 pb-6 pt-6">
+          {/* Character Preview */}
+          <div className="flex flex-1 flex-col items-center justify-center">
             <CharacterSprite
               src={croppedImage}
-              alt={characterName || "Karakter"}
+              alt={displayName}
               archetype={archetype}
               state="idle"
               size="md"
             />
             {analyzing && (
-              <div className="mt-3 text-xs text-zinc-500">Mendeteksi...</div>
+              <span className="mt-2 rounded-full border-[3px] border-[#3a2316] bg-[#fff7e3] px-3 py-0.5 font-kid text-sm font-bold text-[#3a2316]">
+                Mendeteksi gambarmu…
+              </span>
             )}
           </div>
 
-          <div className="space-y-4">
-            {/* Voice Name Input + Quick Chips */}
-            <div className="space-y-2">
-              <label className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-                Nama Tokoh
-              </label>
+          {/* Name Card */}
+          <section className="rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] p-4 shadow-[0_6px_0_#3a2316]">
+            <h2 className="text-center font-display text-[34px] leading-[1.1] text-[#3a2316]">
+              {displayName}
+            </h2>
 
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={voiceName.isProcessing}
-                  onClick={() =>
-                    voiceName.isListening ? voiceName.stop() : voiceName.start()
-                  }
-                  className={`flex items-center gap-1.5 rounded-xl border px-4 py-3 text-sm font-medium disabled:opacity-50 ${
-                    voiceName.isListening
-                      ? "border-red-500 bg-red-50 text-red-700"
-                      : "border-zinc-900 bg-zinc-900 text-white"
-                  }`}
-                >
-                  {voiceName.isListening ? (
-                    <MicOff className="h-4 w-4" />
-                  ) : (
-                    <Mic className="h-4 w-4" />
-                  )}
-                  <span>
-                    {voiceName.isProcessing
-                      ? "..."
-                      : voiceName.isListening
-                        ? "Stop"
-                        : "Suara"}
-                  </span>
-                </button>
+            {/* Voice Name Button */}
+            <button
+              type="button"
+              disabled={voiceName.isProcessing}
+              onClick={() =>
+                voiceName.isListening ? voiceName.stop() : voiceName.start()
+              }
+              className={`mt-3 flex h-[66px] w-full items-center justify-center gap-3 rounded-[18px] border-4 border-[#3a2316] pb-1 font-display text-[25px] text-[#3a2316] shadow-[0_5px_0_#3a2316] transition-transform active:translate-y-[2px] disabled:opacity-60 ${
+                voiceName.isListening
+                  ? "bg-[#c93a28] text-white shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#8f2418]"
+                  : "bg-[#f58a42] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#c75f1b]"
+              }`}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/assets/kid/icon-mic.svg"
+                alt=""
+                className="h-[31px] w-[31px] object-contain"
+              />
+              <span>
+                {voiceName.isProcessing
+                  ? "Mendengar…"
+                  : voiceName.isListening
+                    ? "Berhenti"
+                    : "Sebut Namanya"}
+              </span>
+            </button>
 
-                <input
-                  type="text"
-                  value={characterName}
-                  onChange={(e) => setCharacterName(e.target.value)}
-                  placeholder="Nama..."
-                  className="flex-1 rounded-xl border border-zinc-300 px-3 py-2 text-base font-medium outline-none focus:border-zinc-900"
-                />
-              </div>
+            {voiceName.error && (
+              <p className="mt-2 text-center font-kid text-xs font-bold text-[#97380b]">
+                {voiceName.error}
+              </p>
+            )}
 
-              {voiceName.error && (
-                <p className="text-xs text-red-600">{voiceName.error}</p>
-              )}
-
+            <div className="mt-2">
               <SpeechStatusBar />
+            </div>
 
-              <div className="flex flex-wrap gap-1.5">
-                {suggestedNames.map((n) => (
+            {/* 3 Name Suggestion Chips */}
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              {suggestedNames.slice(0, 3).map((n) => {
+                const selected = displayName.toLowerCase() === n.toLowerCase();
+                return (
                   <button
                     key={n}
                     type="button"
                     onClick={() => setCharacterName(n)}
-                    className={`rounded-full border px-3 py-1 text-xs ${
-                      characterName === n
-                        ? "border-zinc-900 bg-zinc-900 text-white"
-                        : "border-zinc-300 bg-white text-zinc-700"
+                    className={`flex h-[54px] items-center justify-center rounded-[14px] border-4 border-[#3a2316] font-display text-[22px] text-[#3a2316] transition-colors ${
+                      selected ? "bg-[#ffc83d]" : "bg-white"
                     }`}
                   >
                     {n}
                   </button>
-                ))}
-              </div>
+                );
+              })}
             </div>
 
-            {error && <p className="text-xs text-red-600">{error}</p>}
-          </div>
+            {/* Manual Input Row */}
+            <label className="mt-3 flex items-center gap-2.5">
+              <span className="shrink-0 font-kid text-[17px] text-[#3a2316]">
+                Atau ketik:
+              </span>
+              <input
+                type="text"
+                value={characterName}
+                onChange={(e) => setCharacterName(e.target.value)}
+                placeholder="Nama tokoh"
+                className="h-[48px] min-w-0 flex-1 rounded-[12px] border-[3px] border-[#3a2316] bg-white px-3 font-kid text-[18px] font-bold text-[#3a2316] outline-none focus:border-[#2e4a7d]"
+              />
+            </label>
 
-          <div className="flex gap-2">
+            {error && (
+              <p className="mt-2 rounded-[10px] border-2 border-[#97380b] bg-[#ffe0c2] px-3 py-1.5 text-center font-kid text-sm font-bold text-[#97380b]">
+                {error}
+              </p>
+            )}
+          </section>
+
+          {/* Bottom Actions: Foto Ulang + Lanjut */}
+          <div className="mt-5 flex items-center gap-3">
             <button
               type="button"
               onClick={() => {
                 setCroppedImage(null);
                 setStep("camera");
               }}
-              className="flex items-center justify-center gap-1.5 rounded-xl border border-zinc-300 px-4 py-3 text-sm font-medium text-zinc-800"
+              className="flex h-[68px] items-center justify-center gap-2 rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-4 pb-1 font-display text-[20px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#e3cb96] transition-transform active:translate-y-[2px]"
             >
-              <RotateCcw className="h-4 w-4" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/assets/kid/icon-retake.svg"
+                alt=""
+                className="h-[25px] w-[25px] object-contain"
+              />
               <span>Foto Ulang</span>
             </button>
+
             <button
               type="button"
               onClick={handleCreateStory}
-              className="flex-1 rounded-xl bg-zinc-900 py-3 text-sm font-semibold text-white"
+              className="flex h-[68px] flex-1 items-center justify-center gap-2 rounded-[18px] border-4 border-[#3a2316] bg-[#74c947] pb-1 font-display text-[28px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#4e9c2b] transition-transform active:translate-y-[2px]"
             >
-              Lanjut
+              <span>Lanjut</span>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/assets/kid/icon-arrow-right.svg"
+                alt=""
+                className="h-[30px] w-[30px] object-contain"
+              />
             </button>
           </div>
         </main>
-      )}
+        {hiddenFileInput}
+      </div>
+    );
+  }
 
-      {step === "generating" && (
-        <main className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
-          <div className="h-10 w-10 animate-pulse rounded-full bg-zinc-200" />
-          <p className="text-sm font-medium text-zinc-800">
-            Menyiapkan cerita untuk {characterName || "temanmu"}...
-          </p>
-          <div className="w-full max-w-xs space-y-2">
-            <div className="h-3 w-full animate-pulse rounded bg-zinc-200" />
-            <div className="h-3 w-3/4 animate-pulse rounded bg-zinc-200" />
+  // 3c. Kamera ditolak
+  if (cameraError) {
+    return (
+      <div className="relative flex flex-1 flex-col">
+        {/* Cozy Day Room Background */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/assets/kid/room-window-day.png"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+        />
+
+        <PlayHeader title="Foto gambarmu" backHref="/play" />
+
+        <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-[22px] pb-10 pt-20">
+          <div className="relative w-full rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-6 py-7 text-center shadow-[0_6px_0_#3a2316]">
+            <span
+              aria-hidden="true"
+              className="absolute -top-3 left-1/2 h-6 w-6 -translate-x-1/2 rounded-full border-4 border-[#3a2316] bg-[#c93a28]"
+            />
+
+            <div className="mx-auto flex h-[76px] w-[76px] items-center justify-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/assets/kid/icon-camera.svg"
+                alt=""
+                className="h-[64px] w-[64px] object-contain"
+              />
+            </div>
+
+            <h2 className="mt-3 font-display text-[28px] leading-[1.2] text-[#3a2316]">
+              Kameranya belum bisa dipakai
+            </h2>
+            <p className="mt-2 font-kid text-[21px] leading-[1.45] text-[#3a2316]">
+              Tidak apa-apa. Pilih foto gambarmu dari galeri HP.
+            </p>
           </div>
+
+          <button
+            type="button"
+            disabled={processing}
+            onClick={() => fileInputRef.current?.click()}
+            className="mt-7 flex h-[78px] w-full items-center justify-center gap-3 rounded-[18px] border-4 border-[#3a2316] bg-[#74c947] pb-1 font-display text-[30px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#4e9c2b] transition-transform active:translate-y-[2px]"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/kid/icon-upload-lg.svg"
+              alt=""
+              className="h-[37px] w-[37px] object-contain"
+            />
+            <span>Upload Foto</span>
+          </button>
+
+          {/* Subtle demo sample trigger so users without drawings can still try */}
+          <button
+            type="button"
+            disabled={processing}
+            onClick={() => void processAndAnalyze("/demo/dragon-doodle.svg")}
+            className="mt-4 rounded-full border-[3px] border-[#3a2316] bg-[#fff7e3] px-4 py-1.5 font-kid text-sm font-bold text-[#3a2316] shadow-[0_3px_0_#3a2316]"
+          >
+            Coba pakai gambar contoh
+          </button>
         </main>
-      )}
+
+        {hiddenFileInput}
+      </div>
+    );
+  }
+
+  // 3. Foto & Beri Nama Gambar (Live Camera Viewfinder)
+  return (
+    <div className="relative flex flex-1 flex-col bg-[#b88b5a]">
+      <PlayHeader title="Foto gambarmu" backHref="/play" />
+
+      {/* Camera Viewfinder Area */}
+      <main className="relative flex flex-1 flex-col overflow-hidden">
+        <video
+          ref={videoRef}
+          autoPlay
+          playsInline
+          muted
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+
+        {/* Instruction Pill */}
+        <div className="relative z-10 px-5 pt-4">
+          <div className="flex h-[56px] items-center justify-center rounded-[14px] border-4 border-[#3a2316] bg-[#fff7e3] px-4">
+            <p className="font-kid text-center text-[20px] font-bold text-[#3a2316]">
+              Taruh kertas di dalam bingkai
+            </p>
+          </div>
+        </div>
+
+        {/* 4 Yellow Corner Framing Brackets */}
+        <div className="pointer-events-none relative z-10 mx-10 my-7 flex-1">
+          <span className="absolute left-0 top-0 h-[55px] w-[55px] rounded-tl-[20px] border-l-[9px] border-t-[9px] border-[#ffc83d]" />
+          <span className="absolute right-0 top-0 h-[55px] w-[55px] rounded-tr-[20px] border-r-[9px] border-t-[9px] border-[#ffc83d]" />
+          <span className="absolute bottom-0 left-0 h-[55px] w-[55px] rounded-bl-[20px] border-b-[9px] border-l-[9px] border-[#ffc83d]" />
+          <span className="absolute bottom-0 right-0 h-[55px] w-[55px] rounded-br-[20px] border-b-[9px] border-r-[9px] border-[#ffc83d]" />
+        </div>
+      </main>
+
+      {/* Bottom Wood Control Dock */}
+      <footer className="relative z-20 flex h-[151px] shrink-0 items-center justify-between border-t-[5px] border-[#3a2316] bg-[#6b3d22] px-4">
+        {/* Left Sample Button (subtle helper) */}
+        <button
+          type="button"
+          disabled={processing}
+          onClick={() => void processAndAnalyze("/demo/dragon-doodle.svg")}
+          className="flex h-[52px] w-[96px] items-center justify-center rounded-[16px] border-4 border-[#3a2316] bg-[#ffc83d] pb-1 font-display text-[17px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-6px_0_0_#d99a12] transition-transform active:translate-y-[2px]"
+        >
+          Contoh
+        </button>
+
+        {/* Center Big Green Shutter Button */}
+        <button
+          type="button"
+          onClick={handleCapture}
+          disabled={processing}
+          aria-label="Jepret foto"
+          className="flex h-[92px] w-[92px] items-center justify-center rounded-full border-[5px] border-[#3a2316] bg-[#74c947] pb-1 shadow-[0_0_0_7px_#fff7e3,0_0_0_11px_#3a2316,inset_0_-8px_0_5px_#4e9c2b] transition-transform active:scale-95 disabled:opacity-60"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/assets/kid/icon-shutter-cam.svg"
+            alt=""
+            className="h-[48px] w-[48px] object-contain"
+          />
+        </button>
+
+        {/* Right Upload Foto Button */}
+        <button
+          type="button"
+          disabled={processing}
+          onClick={() => fileInputRef.current?.click()}
+          className="flex h-[62px] w-[115px] items-center justify-center gap-1.5 rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-2 pb-1 shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#e3cb96] transition-transform active:translate-y-[2px]"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/assets/kid/icon-upload.svg"
+            alt=""
+            className="h-[22px] w-[22px] shrink-0 object-contain"
+          />
+          <span className="font-display text-center text-[18px] leading-[1.1] text-[#3a2316]">
+            Upload
+            <br />
+            Foto
+          </span>
+        </button>
+      </footer>
+
+      {hiddenFileInput}
     </div>
   );
 }
