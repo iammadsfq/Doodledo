@@ -7,7 +7,7 @@ Aplikasi web interaktif untuk membantu anak usia 5–7 tahun berlatih membaca le
 - **Framework:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Framer Motion
 - **Speech On-Device & Hybrid:** Piper TTS (`id_ID-news_tts-medium`) + Whisper (`onnx-community/whisper-base` q8 via Web Worker) dengan fallback Web Speech API
 - **Database & Realtime (Opsional):** Supabase (PostgreSQL + RLS, Auth, Private Storage, Realtime Sync)
-- **AI Vision & Story (Opsional):** Google Gemini API (`gemini-2.5-flash`)
+- **AI Vision & Story (Opsional):** Google Gemini API (`gemini-3.5-flash-lite`)
 
 ---
 
@@ -21,35 +21,46 @@ Aplikasi web interaktif untuk membantu anak usia 5–7 tahun berlatih membaca le
 
 ## Cara Menjalankan Secara Lokal (Step-by-Step)
 
-Aplikasi bisa langsung dijalankan **tanpa perlu setup Supabase atau API key** karena otomatis berjalan dalam mode demo lokal (data tersimpan bersama di `.next/doodledo-dev-store.json`).
+Aplikasi bisa langsung dijalankan **dalam mode demo lokal** (tanpa `.env.local`) maupun **terhubung ke Supabase & Gemini** (dengan `.env.local`).
 
-### 1. Masuk ke folder project
+### 1. Buka terminal & masuk ke folder project
 
-```bash
+```powershell
 cd Doodledo
 ```
 
-### 2. Install dependencies
+### 2. Install dependencies (cukup sekali di awal)
 
+**Windows (PowerShell):**
+```powershell
+$env:NODE_OPTIONS="--use-system-ca"; npm install
+```
+
+**macOS / Linux:**
 ```bash
 npm install
 ```
 
-> **Catatan (Windows / jaringan dengan proxy atau CA lokal):** jika `npm install` gagal dengan error `UNABLE_TO_VERIFY_LEAF_SIGNATURE`, jalankan dengan system CA bawaan Node.js:
->
-> ```powershell
-> $env:NODE_OPTIONS="--use-system-ca"; npm install
-> ```
+### 3. Jalankan aplikasi (development server)
 
-### 3. Jalankan server development
+**Windows (PowerShell):**
+```powershell
+$env:NODE_OPTIONS="--use-system-ca"; npm run dev
+```
 
+**macOS / Linux:**
 ```bash
 npm run dev
 ```
 
+> **Kenapa ada `$env:NODE_OPTIONS="--use-system-ca"` di Windows?**
+> Agar Node.js memakai daftar sertifikat TLS sistem Windows saat mengakses `npm` dan **Supabase** (mencegah error `UNABLE_TO_VERIFY_LEAF_SIGNATURE`).
+
 ### 4. Buka di browser
 
-Buka **http://localhost:3000** di browser. Kamu akan masuk ke halaman **Pilih Peran** untuk memilih **Aplikasi Anak** atau **Web Orang Tua**.
+Buka **http://localhost:3000** di browser:
+- Pilih **Aplikasi Anak** (`/play`) atau **Web Orang Tua** (`/parent`).
+- Untuk menghentikan server di terminal, tekan `Ctrl + C`.
 
 ---
 

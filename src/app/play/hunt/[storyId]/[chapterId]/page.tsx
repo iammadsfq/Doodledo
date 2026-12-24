@@ -440,16 +440,7 @@ export default function TreasureHuntPage({
       </main>
 
       {/* Bottom Wood Control Dock */}
-      <footer className="relative z-20 flex h-[151px] shrink-0 items-center justify-between border-t-[5px] border-[#3a2316] bg-[#6b3d22] px-4">
-        {/* Sample helper button */}
-        <button
-          type="button"
-          onClick={() => void submitPhoto("/demo/spoon-finding.svg")}
-          className="flex h-[52px] w-[96px] items-center justify-center rounded-[16px] border-4 border-[#3a2316] bg-[#ffc83d] pb-1 font-display text-[17px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-6px_0_0_#d99a12] transition-transform active:translate-y-[2px]"
-        >
-          Contoh
-        </button>
-
+      <footer className="relative z-20 flex h-[151px] shrink-0 items-center justify-center border-t-[5px] border-[#3a2316] bg-[#6b3d22] px-4">
         {/* Big Green Shutter Button */}
         <button
           type="button"
@@ -470,7 +461,7 @@ export default function TreasureHuntPage({
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          className="flex h-[62px] w-[115px] items-center justify-center gap-1.5 rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-2 pb-1 shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#e3cb96] transition-transform active:translate-y-[2px]"
+          className="absolute right-4 flex h-[62px] w-[115px] items-center justify-center gap-1.5 rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-2 pb-1 shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#e3cb96] transition-transform active:translate-y-[2px]"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img

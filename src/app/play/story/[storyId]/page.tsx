@@ -122,6 +122,7 @@ export default function StoryChapterPage({
 
   const stt = useSpeechRecognition({
     onFinalTranscript: submitTranscript,
+    continuous: true,
   });
 
   const displayTokens = useMemo(() => {
@@ -155,13 +156,18 @@ export default function StoryChapterPage({
   }
 
   const clueNorm = normalizeWord(chapter.clueHighlight);
+  const correctCount =
+    evalResult?.wordResults.filter(
+      (w) => w.normalized.length > 0 && w.status === "correct"
+    ).length ?? 0;
+  const missedCount =
+    evalResult?.wordResults.filter((w) => w.status === "missed").length ?? 0;
+
   const canProceed =
     chapter.status === "read_passed" ||
     chapter.status === "completed" ||
-    Boolean(evalResult?.passed);
-
-  const missedCount =
-    evalResult?.wordResults.filter((w) => w.status === "missed").length ?? 0;
+    Boolean(evalResult?.passed) ||
+    correctCount >= 3;
 
   const stageLabel =
     CHAPTER_STAGE_LABELS[chapter.chapterNumber] ?? `Bab ${chapter.chapterNumber}`;
@@ -368,11 +374,13 @@ export default function StoryChapterPage({
         {isPassed && (
           <div className="rounded-[16px] border-4 border-[#3a2316] bg-[#ddf3c8] px-4 py-2.5 text-center">
             <p className="font-display text-[24px] leading-tight text-[#3a2316]">
-              Hebat!
+              {(evalResult?.accuracy ?? 100) >= READING_PASS_THRESHOLD
+                ? "Hebat!"
+                : `Bagus! ${correctCount} kata sudah tepat`}
             </p>
-            <p className="mt-0.5 font-kid text-[18px] text-[#3a2316]">
+            <p className="mt-0.5 font-kid text-[17px] text-[#3a2316]">
               {missedCount > 0
-                ? `Tinggal ${missedCount} kata lagi untuk dilatih.`
+                ? `Bisa lanjut cari benda, atau baca ulang (${missedCount} kata bisa dilatih).`
                 : "Semua kata sudah kamu baca dengan baik!"}
             </p>
           </div>
@@ -400,18 +408,35 @@ export default function StoryChapterPage({
               />
             </Link>
 
-            <Link
-              href="/play/practice"
-              className="flex h-[54px] w-full items-center justify-center gap-2 rounded-[18px] border-4 border-[#3a2316] bg-[#ffc83d] pb-1 font-display text-[21px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#d99a12] transition-transform active:translate-y-[2px]"
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/assets/kid/icon-book-practice.svg"
-                alt=""
-                className="h-[26px] w-[26px] object-contain"
-              />
-              <span>Latihan Kata</span>
-            </Link>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={saving || stt.isProcessing}
+                onClick={() => stt.start()}
+                className="flex h-[56px] items-center justify-center gap-2 rounded-[18px] border-4 border-[#3a2316] bg-[#f58a42] pb-1 font-display text-[20px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#c75f1b] transition-transform active:translate-y-[2px] disabled:opacity-60"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/assets/kid/icon-mic.svg"
+                  alt=""
+                  className="h-[24px] w-[24px] object-contain"
+                />
+                <span>Baca Ulang</span>
+              </button>
+
+              <Link
+                href="/play/practice"
+                className="flex h-[56px] items-center justify-center gap-2 rounded-[18px] border-4 border-[#3a2316] bg-[#ffc83d] pb-1 font-display text-[20px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#d99a12] transition-transform active:translate-y-[2px]"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/assets/kid/icon-book-practice.svg"
+                  alt=""
+                  className="h-[24px] w-[24px] object-contain"
+                />
+                <span>Latihan Kata</span>
+              </Link>
+            </div>
           </div>
         ) : (
           <div className="flex flex-col gap-3">

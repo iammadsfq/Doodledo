@@ -1,6 +1,7 @@
 import type { WordEvalResult } from "@/types/doodledo";
 
 export const READING_PASS_THRESHOLD = 70;
+export const MIN_WORDS_TO_CONTINUE = 3;
 
 export function normalizeWord(word: string): string {
   return word
@@ -113,9 +114,11 @@ export function evaluateReading(
     }
   }
 
+  const minWordsNeeded = Math.min(MIN_WORDS_TO_CONTINUE, Math.max(1, validCount));
+
   return {
     accuracy,
-    passed: accuracy >= threshold,
+    passed: accuracy >= threshold || correctCount >= minWordsNeeded,
     wordResults,
     missedWords: Array.from(missedMap.entries()).map(([normalized, word]) => ({
       normalized,

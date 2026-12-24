@@ -24,6 +24,8 @@ export async function POST(request: Request) {
       characterName: input.characterName,
       characterType: input.characterType,
       motionArchetype: input.motionArchetype,
+      dominantColors: input.dominantColors,
+      characterImageDataUrl: input.characterImageDataUrl,
       ageYears: child.ageYears,
     });
 

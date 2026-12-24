@@ -9,11 +9,22 @@ export default function ParentLoginPage() {
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const submit = async (overrideMode?: "demo") => {
     setError(null);
+    if (overrideMode !== "demo" && mode === "signup") {
+      if (password.length < 6) {
+        setError("Kata sandi minimal 6 karakter.");
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError("Kata sandi tidak cocok. Coba periksa lagi.");
+        return;
+      }
+    }
     setLoading(true);
     try {
       const res = await fetch("/api/parent/auth", {
@@ -90,6 +101,7 @@ export default function ParentLoginPage() {
               aria-selected={mode === "login"}
               onClick={() => {
                 setMode("login");
+                setConfirmPassword("");
                 setError(null);
               }}
               className={`h-[54px] flex-1 rounded-t-[16px] border-x-4 border-t-4 border-[#3a2316] font-display text-[22px] text-[#3a2316] transition-colors ${
@@ -106,6 +118,7 @@ export default function ParentLoginPage() {
               aria-selected={mode === "signup"}
               onClick={() => {
                 setMode("signup");
+                setConfirmPassword("");
                 setError(null);
               }}
               className={`h-[54px] flex-1 rounded-t-[16px] border-x-4 border-t-4 border-[#3a2316] font-display text-[22px] text-[#3a2316] transition-colors ${
@@ -169,7 +182,7 @@ export default function ParentLoginPage() {
                   minLength={6}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Kata sandi"
+                  placeholder="Minimal 6 karakter"
                   className={`mt-1.5 h-[54px] w-full rounded-[12px] border-[3px] bg-white px-3.5 font-kid text-[18px] text-[#3a2316] placeholder:text-[#757575] outline-none transition-colors ${
                     error
                       ? "border-[#c75f1b] focus:border-[#97380b]"
@@ -177,6 +190,27 @@ export default function ParentLoginPage() {
                   }`}
                 />
               </label>
+
+              {mode === "signup" && (
+                <label className="block">
+                  <span className="font-kid text-[16px] font-bold text-[#3a2316]">
+                    Ulangi kata sandi
+                  </span>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Ketik ulang kata sandi"
+                    className={`mt-1.5 h-[54px] w-full rounded-[12px] border-[3px] bg-white px-3.5 font-kid text-[18px] text-[#3a2316] placeholder:text-[#757575] outline-none transition-colors ${
+                      error || (confirmPassword && password !== confirmPassword)
+                        ? "border-[#c75f1b] focus:border-[#97380b]"
+                        : "border-[#3a2316] focus:border-[#2e4a7d]"
+                    }`}
+                  />
+                </label>
+              )}
 
               <button
                 type="submit"

@@ -56,7 +56,14 @@ function getSupportedRecorderMime(): string | undefined {
 
 export function useSpeechRecognition(options?: {
   onFinalTranscript?: (text: string) => void;
+  /** Keep mic open across pauses until user explicitly taps Stop (default: true). */
+  continuous?: boolean;
+  /** Auto-stop mic after this many ms of silence (default: 10000ms / 10 seconds). */
+  silenceTimeoutMs?: number;
 }) {
+  const keepOpen = options?.continuous ?? true;
+  const silenceTimeoutMs = options?.silenceTimeoutMs ?? 10_000;
+
   const [isListening, setIsListening] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [transcript, setTranscript] = useState("");
@@ -71,8 +78,19 @@ export function useSpeechRecognition(options?: {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const committedPrefixRef = useRef("");
+  const currentSegmentRef = useRef("");
   const latestTextRef = useRef("");
+  const manualStopRef = useRef(false);
   const switchingToOfflineRef = useRef(false);
+  const silenceTimerRef = useRef<number | null>(null);
+
+  const clearSilenceTimer = useCallback(() => {
+    if (silenceTimerRef.current !== null) {
+      window.clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
+  }, []);
 
   const cleanupStream = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -80,6 +98,8 @@ export function useSpeechRecognition(options?: {
   }, []);
 
   const stop = useCallback(() => {
+    manualStopRef.current = true;
+    clearSilenceTimer();
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
@@ -95,10 +115,21 @@ export function useSpeechRecognition(options?: {
       mediaRecorderRef.current.stop();
     }
     setIsListening(false);
-  }, []);
+  }, [clearSilenceTimer]);
+
+  const resetSilenceTimer = useCallback(() => {
+    clearSilenceTimer();
+    if (silenceTimeoutMs > 0 && typeof window !== "undefined") {
+      silenceTimerRef.current = window.setTimeout(() => {
+        stop();
+      }, silenceTimeoutMs);
+    }
+  }, [clearSilenceTimer, silenceTimeoutMs, stop]);
 
   useEffect(() => {
     return () => {
+      manualStopRef.current = true;
+      clearSilenceTimer();
       if (recognitionRef.current) {
         try {
           recognitionRef.current.abort();
@@ -114,7 +145,7 @@ export function useSpeechRecognition(options?: {
       }
       cleanupStream();
     };
-  }, [cleanupStream]);
+  }, [cleanupStream, clearSilenceTimer]);
 
   const startOfflineRecording = useCallback(async () => {
     if (typeof window !== "undefined" && !window.isSecureContext) {
@@ -131,7 +162,6 @@ export function useSpeechRecognition(options?: {
     }
 
     setSpeechStatus({ asrEngine: "whisper" });
-    // Start warming up Whisper model in parallel while user speaks
     preloadWhisperModel();
 
     try {
@@ -197,7 +227,7 @@ export function useSpeechRecognition(options?: {
           onFinalRef.current?.(text);
         } catch (err) {
           setError(
-            err instanceof Error ? err.message : "Gagal memproses suara offline.",
+            err instanceof Error ? err.message : "Gagal memproses suara offline."
           );
         } finally {
           setIsProcessing(false);
@@ -213,10 +243,113 @@ export function useSpeechRecognition(options?: {
     }
   }, [cleanupStream]);
 
+  const startWebSpeechSession = useCallback(
+    (Ctor: SpeechCtor) => {
+      const rec = new Ctor();
+      rec.lang = "id-ID";
+      rec.continuous = keepOpen;
+      rec.interimResults = true;
+
+      rec.onresult = (event) => {
+        let seg = "";
+        for (let i = 0; i < event.results.length; i++) {
+          seg += event.results[i][0].transcript + " ";
+        }
+        currentSegmentRef.current = seg.trim();
+        const combined = [committedPrefixRef.current, currentSegmentRef.current]
+          .filter(Boolean)
+          .join(" ")
+          .trim();
+        if (combined !== latestTextRef.current) {
+          resetSilenceTimer();
+        }
+        latestTextRef.current = combined;
+        setTranscript(combined);
+      };
+
+      rec.onerror = (event) => {
+        const code = event.error;
+        if (code === "not-allowed") {
+          manualStopRef.current = true;
+          setError("Izin mikrofon ditolak.");
+          setIsListening(false);
+          return;
+        }
+        if (
+          code === "network" ||
+          code === "service-not-allowed" ||
+          code === "language-not-supported" ||
+          code === "audio-capture"
+        ) {
+          sessionWebSpeechFailed = true;
+          switchingToOfflineRef.current = true;
+          recognitionRef.current = null;
+          setSpeechStatus({
+            asrEngine: "whisper",
+            asrPreferOffline: true,
+          });
+          setIsListening(false);
+          void startOfflineRecording();
+          return;
+        }
+        // Ignore transient no-speech / aborted when keeping mic open for slow child readers
+        if (code === "no-speech" || code === "aborted") {
+          return;
+        }
+        manualStopRef.current = true;
+        setError(`Mic error: ${code}`);
+        setIsListening(false);
+      };
+
+      rec.onend = () => {
+        recognitionRef.current = null;
+        if (switchingToOfflineRef.current) return;
+
+        // If the browser auto-paused on silence while user has NOT clicked Stop,
+        // commit what was heard so far and seamlessly restart recognition.
+        if (keepOpen && !manualStopRef.current) {
+          if (currentSegmentRef.current) {
+            committedPrefixRef.current = [
+              committedPrefixRef.current,
+              currentSegmentRef.current,
+            ]
+              .filter(Boolean)
+              .join(" ")
+              .trim();
+            currentSegmentRef.current = "";
+          }
+          try {
+            startWebSpeechSession(Ctor);
+            return;
+          } catch {
+            // Fall through to finish cleanly if browser blocks restart
+          }
+        }
+
+        setIsListening(false);
+        clearSilenceTimer();
+        const finalText = latestTextRef.current.trim();
+        if (finalText) {
+          onFinalRef.current?.(finalText);
+        }
+      };
+
+      recognitionRef.current = rec;
+      setSpeechStatus({ asrEngine: "webspeech" });
+      rec.start();
+      setIsListening(true);
+      resetSilenceTimer();
+    },
+    [clearSilenceTimer, keepOpen, resetSilenceTimer, startOfflineRecording]
+  );
+
   const start = useCallback(async () => {
     setError(null);
     setTranscript("");
+    committedPrefixRef.current = "";
+    currentSegmentRef.current = "";
     latestTextRef.current = "";
+    manualStopRef.current = false;
     switchingToOfflineRef.current = false;
 
     if (typeof window !== "undefined" && !window.isSecureContext) {
@@ -229,65 +362,7 @@ export function useSpeechRecognition(options?: {
 
     if (Ctor && !preferOffline && !sessionWebSpeechFailed) {
       try {
-        const rec = new Ctor();
-        rec.lang = "id-ID";
-        rec.continuous = false;
-        rec.interimResults = true;
-
-        rec.onresult = (event) => {
-          let full = "";
-          for (let i = 0; i < event.results.length; i++) {
-            full += event.results[i][0].transcript + " ";
-          }
-          const cleaned = full.trim();
-          latestTextRef.current = cleaned;
-          setTranscript(cleaned);
-        };
-
-        rec.onerror = (event) => {
-          const code = event.error;
-          if (code === "not-allowed") {
-            setError("Izin mikrofon ditolak.");
-            setIsListening(false);
-            return;
-          }
-          if (
-            code === "network" ||
-            code === "service-not-allowed" ||
-            code === "language-not-supported" ||
-            code === "audio-capture"
-          ) {
-            // Auto-switch seamlessly to offline Whisper on Chromium/Brave/Linux errors
-            sessionWebSpeechFailed = true;
-            switchingToOfflineRef.current = true;
-            recognitionRef.current = null;
-            setSpeechStatus({
-              asrEngine: "whisper",
-              asrPreferOffline: true,
-            });
-            setIsListening(false);
-            void startOfflineRecording();
-            return;
-          }
-          if (code !== "no-speech" && code !== "aborted") {
-            setError(`Mic error: ${code}`);
-          }
-          setIsListening(false);
-        };
-
-        rec.onend = () => {
-          recognitionRef.current = null;
-          if (switchingToOfflineRef.current) return;
-          setIsListening(false);
-          if (latestTextRef.current) {
-            onFinalRef.current?.(latestTextRef.current);
-          }
-        };
-
-        recognitionRef.current = rec;
-        setSpeechStatus({ asrEngine: "webspeech" });
-        rec.start();
-        setIsListening(true);
+        startWebSpeechSession(Ctor);
         return;
       } catch {
         sessionWebSpeechFailed = true;
@@ -295,7 +370,7 @@ export function useSpeechRecognition(options?: {
     }
 
     await startOfflineRecording();
-  }, [startOfflineRecording]);
+  }, [startOfflineRecording, startWebSpeechSession]);
 
   return {
     isListening,

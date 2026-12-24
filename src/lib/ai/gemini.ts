@@ -7,7 +7,7 @@ import type {
   MotionArchetype,
 } from "@/types/doodledo";
 
-const MODEL_NAME = "gemini-2.5-flash";
+const MODEL_NAME = "gemini-3.5-flash-lite";
 
 const characterAnalysisSchema = z.object({
   characterType: z.string().min(1),
@@ -21,15 +21,18 @@ const generatedStorySchema = z.object({
   chapters: z
     .array(
       z.object({
-        chapterNumber: z.number().int().positive(),
+        chapterNumber: z.coerce.number().int().positive(),
         storyText: z.string().min(1),
         clueHighlight: z.string().min(1),
         targetObjectName: z.string().min(1),
-        hints: z.array(z.string()).min(1).max(3),
+        hints: z
+          .array(z.string().min(1))
+          .min(1)
+          .transform((arr) => arr.slice(0, 3)),
       }),
     )
     .min(1)
-    .max(5),
+    .transform((arr) => arr.slice(0, 5)),
 });
 
 const huntValidationSchema = z.object({
@@ -110,6 +113,8 @@ export async function generateDynamicStory(input: {
   characterName: string;
   characterType: string;
   motionArchetype: MotionArchetype;
+  dominantColors?: string[];
+  characterImageDataUrl?: string;
   ageYears?: number;
 }): Promise<{
   title: string;
@@ -123,31 +128,60 @@ export async function generateDynamicStory(input: {
 }> {
   const name = input.characterName.trim() || "Kiko";
   const type = input.characterType.trim() || "teman";
+  const age = input.ageYears ?? 6;
+  const wordTarget =
+    age <= 5 ? "18-28 kata" : age === 6 ? "25-40 kata" : "35-55 kata";
   const ai = getClient();
 
   const fallback = {
-    title: `Petualangan ${name}`,
+    title: `Petualangan ${name} si ${type}`,
     chapters: [
       {
         chapterNumber: 1,
-        storyText: `${name} si ${type} mau makan sup. Ayo cari sendok di rumah.`,
+        storyText: `${name} si ${type} yang ceria baru bangun pagi. Ia ingin sarapan hangat. Ayo bantu ${name} mencari sendok di dekatmu.`,
         clueHighlight: "sendok",
         targetObjectName: "sendok",
-        hints: ["Biasanya ada di meja makan atau dapur.", "Dipakai untuk makan nasi atau sup."],
+        hints: [
+          "Biasanya ada di meja makan atau dapur.",
+          "Dipakai untuk makan nasi atau sup.",
+        ],
       },
       {
         chapterNumber: 2,
-        storyText: `${name} haus habis bermain. Tolong carikan gelas untuk minum.`,
+        storyText: `Setelah sarapan, ${name} bermain dengan semangat sampai haus. Tolong carikan gelas supaya ${name} bisa minum air segar.`,
         clueHighlight: "gelas",
         targetObjectName: "gelas",
         hints: ["Benda untuk tempat air minum.", "Biasanya ada di dapur."],
       },
       {
         chapterNumber: 3,
-        storyText: `${name} suka membaca cerita. Ayo cari buku di dekatmu.`,
+        storyText: `${name} penasaran ingin tahu cerita baru. Ayo bantu ${name} mencari buku di rumahmu.`,
         clueHighlight: "buku",
         targetObjectName: "buku",
-        hints: ["Ada banyak halaman kertas di dalamnya.", "Biasanya ada di meja belajar atau rak."],
+        hints: [
+          "Ada banyak halaman kertas di dalamnya.",
+          "Biasanya ada di meja belajar atau rak.",
+        ],
+      },
+      {
+        chapterNumber: 4,
+        storyText: `Hari mulai sore dan ${name} ingin bermain lempar tangkap. Ayo carikan bola atau benda berbentuk bulat di dekatmu.`,
+        clueHighlight: "bola",
+        targetObjectName: "bola",
+        hints: [
+          "Bentuknya bulat dan bisa menggelinding.",
+          "Sering dipakai untuk bermain.",
+        ],
+      },
+      {
+        chapterNumber: 5,
+        storyText: `Malam pun tiba, ${name} si ${type} senang sekali bermain bersamamu! Ayo foto bantal empuk agar ${name} bisa tidur nyenyak.`,
+        clueHighlight: "bantal",
+        targetObjectName: "bantal",
+        hints: [
+          "Benda empuk untuk menyandarkan kepala.",
+          "Biasanya ada di tempat tidur atau sofa.",
+        ],
       },
     ],
   };
@@ -155,30 +189,40 @@ export async function generateDynamicStory(input: {
   if (!ai) return fallback;
 
   try {
+    const parts: Array<
+      { inlineData: { mimeType: string; data: string } } | { text: string }
+    > = [];
+
+    if (input.characterImageDataUrl?.startsWith("data:")) {
+      const { mimeType, data } = parseDataUrl(input.characterImageDataUrl);
+      parts.push({ inlineData: { mimeType, data } });
+    }
+
+    parts.push({
+      text: [
+        `Buat cerita petualangan bersambung 5 bab dalam Bahasa Indonesia hangat dan ceria untuk anak usia ${age} tahun.`,
+        `Tokoh utama: ${name}, seekor/sebuah ${type} (gaya gerak: ${input.motionArchetype}).`,
+        input.characterImageDataUrl?.startsWith("data:")
+          ? "Lihat gambar tokoh terlampir dan masukkan ciri khas visualnya (warna, telinga/sayap/mata/ekspresi, atau sifat unik sesuai jenis tokohnya) secara alami ke dalam cerita!"
+          : `Sesuaikan alur cerita dengan sifat unik seekor/sebuah ${type}.`,
+        "Struktur 5 bab: Bab 1 Orientasi, Bab 2 Komplikasi, Bab 3 Eskalasi, Bab 4 Klimaks, Bab 5 Resolusi.",
+        `Panjang tiap bab: sekitar ${wordTarget}, kalimat pendek murni Bahasa Indonesia (tanpa kata bahasa Inggris dan tanpa tanda bintang/markdown) yang mudah dibaca nyaring anak usia ${age} tahun.`,
+        "Di setiap bab, sisipkan 1 benda nyata berbeda yang mudah ditemukan anak di rumah (mis. lampu, sendok, gelas, buku, bantal, bola, botol, sisir, sepatu, handuk) sebagai petunjuk cerita.",
+        "Pastikan `clueHighlight` adalah kata persis seperti yang tertulis di `storyText`.",
+        "Balas HANYA JSON valid dengan format:",
+        `{"title":"Judul kreatif tentang ${name}","chapters":[{"chapterNumber":1,"storyText":"...","clueHighlight":"kata benda persis di storyText","targetObjectName":"nama benda","hints":["petunjuk 1","petunjuk 2"]}]}`,
+      ].join(" "),
+    });
+
     const res = await ai.models.generateContent({
       model: MODEL_NAME,
-      contents: [
-        {
-          role: "user",
-          parts: [
-            {
-              text: [
-                `Buat cerita bersambung 3 bab dalam Bahasa Indonesia sederhana untuk anak usia ${input.ageYears ?? 6} tahun.`,
-                `Tokoh utama: ${name} (jenis: ${type}).`,
-                "Aturan ketat: tiap bab maksimal 2 kalimat pendek (8-14 kata total), mudah dibaca nyaring anak 5-7 tahun.",
-                "Setiap bab harus menyebut 1 benda nyata yang mudah ditemukan di rumah (contoh: sendok, gelas, buku, bantal, sepatu, botol, sisir).",
-                "Balas HANYA JSON valid:",
-                `{"title":"Judul pendek","chapters":[{"chapterNumber":1,"storyText":"...","clueHighlight":"kata benda persis di storyText","targetObjectName":"nama benda","hints":["petunjuk 1","petunjuk 2"]}]}`,
-              ].join(" "),
-            },
-          ],
-        },
-      ],
+      contents: [{ role: "user", parts }],
       config: { responseMimeType: "application/json" },
     });
 
     return generatedStorySchema.parse(extractJson(res.text ?? "{}"));
-  } catch {
+  } catch (err) {
+    console.error("[gemini:generateDynamicStory] fallback triggered:", err);
     return fallback;
   }
 }

@@ -112,7 +112,7 @@ export default function PlayHomePage() {
     const digits = Array.from({ length: 6 }, (_, i) => code[i] ?? "");
 
     return (
-      <main className="relative flex flex-1 flex-col justify-between px-[22px] pb-[30px] pt-[44px]">
+      <main className="relative flex flex-1 flex-col justify-between px-[22px] pb-[26px] pt-[18px]">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/assets/kid/room-bg.svg"
@@ -120,6 +120,35 @@ export default function PlayHomePage() {
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 h-full w-full object-cover"
         />
+
+        {/* Top Navigation Row (Back to Pilih Peran + Web Orang Tua shortcut) */}
+        <div className="relative z-10 mb-5 flex items-center justify-between">
+          <Link
+            href="/"
+            aria-label="Kembali ke Pilih Peran"
+            className="flex h-[50px] w-[50px] items-center justify-center rounded-[14px] border-4 border-[#3a2316] bg-[#ffc83d] pb-1 shadow-[0_5px_0_#3a2316,inset_0_-6px_0_0_#d99a12] transition-transform active:translate-y-[2px]"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/kid/icon-back.svg"
+              alt=""
+              className="h-[25px] w-[25px] object-contain"
+            />
+          </Link>
+
+          <Link
+            href="/parent"
+            className="flex h-[46px] items-center gap-2 rounded-[14px] border-4 border-[#3a2316] bg-[#fff7e3] px-3.5 pb-0.5 font-display text-[17px] text-[#3a2316] shadow-[0_4px_0_#3a2316,inset_0_-5px_0_0_#e3cb96] transition-transform active:translate-y-[2px]"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/kid/icon-parent-user.svg"
+              alt=""
+              className="h-5 w-5 object-contain"
+            />
+            <span>Lihat Kode</span>
+          </Link>
+        </div>
 
         {/* Top Cream Card */}
         <section className="relative z-10 rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-[18px] pb-[20px] pt-[26px] shadow-[0_6px_0_#3a2316]">
@@ -254,20 +283,36 @@ export default function PlayHomePage() {
       />
 
       {/* Wood Top Bar */}
-      <header className="relative z-10 flex h-[85px] shrink-0 items-center gap-3 border-b-[5px] border-[#3a2316] bg-[#6b3d22] px-[18px]">
-        <div className="flex h-[54px] w-[54px] shrink-0 items-center justify-center overflow-hidden rounded-[14px] border-4 border-[#3a2316] bg-[#ffc83d]">
-          {avatarImage && (
-            /* eslint-disable-next-line @next/next/no-img-element */
-            <img
-              src={avatarImage}
-              alt={featuredStory?.characterName ?? child.nickname}
-              className="h-[42px] w-[42px] object-contain"
-            />
-          )}
+      <header className="relative z-10 flex h-[85px] shrink-0 items-center justify-between gap-3 border-b-[5px] border-[#3a2316] bg-[#6b3d22] px-[18px]">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-[54px] w-[54px] shrink-0 items-center justify-center overflow-hidden rounded-[14px] border-4 border-[#3a2316] bg-[#ffc83d]">
+            {avatarImage && (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={avatarImage}
+                alt={featuredStory?.characterName ?? child.nickname}
+                className="h-[42px] w-[42px] object-contain"
+              />
+            )}
+          </div>
+          <h1 className="truncate font-display text-[30px] leading-none text-[#fff7e3]">
+            Halo, {child.nickname}!
+          </h1>
         </div>
-        <h1 className="truncate font-display text-[30px] leading-none text-[#fff7e3]">
-          Halo, {child.nickname}!
-        </h1>
+
+        <Link
+          href="/"
+          aria-label="Kembali ke Pilih Peran"
+          className="flex h-[46px] shrink-0 items-center gap-1.5 rounded-[14px] border-4 border-[#3a2316] bg-[#fff7e3] px-3 pb-0.5 font-display text-[16px] text-[#3a2316] shadow-[0_4px_0_#3a2316,inset_0_-5px_0_0_#e3cb96] transition-transform active:translate-y-[2px]"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/assets/kid/icon-back.svg"
+            alt=""
+            className="h-5 w-5 object-contain"
+          />
+          <span>Peran</span>
+        </Link>
       </header>
 
       {/* Main Content */}
