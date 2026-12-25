@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
 export type EngineState = "idle" | "loading" | "ready" | "working" | "error";
 
 export interface SpeechEngineStatus {
-  ttsEngine: "piper" | "browser";
+  ttsEngine: "edge" | "piper" | "browser";
   ttsState: EngineState;
   ttsProgress: number | null;
   ttsError: string | null;
@@ -16,7 +16,7 @@ export interface SpeechEngineStatus {
 }
 
 let state: SpeechEngineStatus = {
-  ttsEngine: "piper",
+  ttsEngine: "edge",
   ttsState: "idle",
   ttsProgress: null,
   ttsError: null,

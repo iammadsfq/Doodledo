@@ -9,6 +9,9 @@ const bodySchema = z.object({
   characterType: z.string().min(1).max(32),
   motionArchetype: z.enum(["flyer", "bouncy", "walker", "roller", "floater"]),
   dominantColors: z.array(z.string()).default(["#18181b"]),
+  visualTraits: z.array(z.string()).optional(),
+  mood: z.string().optional(),
+  localHour: z.number().int().min(0).max(23).optional(),
   characterImageDataUrl: z.string().min(5),
 });
 
@@ -25,6 +28,9 @@ export async function POST(request: Request) {
       characterType: input.characterType,
       motionArchetype: input.motionArchetype,
       dominantColors: input.dominantColors,
+      visualTraits: input.visualTraits,
+      mood: input.mood,
+      localHour: input.localHour,
       characterImageDataUrl: input.characterImageDataUrl,
       ageYears: child.ageYears,
     });

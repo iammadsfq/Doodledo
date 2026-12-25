@@ -23,7 +23,12 @@ export function SpeechStatusBar({ showAsrToggle = true }: { showAsrToggle?: bool
     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500">
       <div className="flex items-center gap-2">
         <span>
-          TTS: {status.ttsEngine === "piper" ? "Piper Offline" : "Browser"}
+          TTS:{" "}
+          {status.ttsEngine === "edge"
+            ? "Neural ID"
+            : status.ttsEngine === "piper"
+              ? "Piper Offline"
+              : "Browser"}
           {ttsLabel ? ` (${ttsLabel})` : ""}
         </span>
         {showAsrToggle && (

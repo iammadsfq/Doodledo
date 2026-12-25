@@ -43,7 +43,11 @@ export default function ParentLoginPage() {
         );
         return;
       }
-      router.push("/parent");
+      router.push(
+        overrideMode !== "demo" && mode === "signup"
+          ? "/parent?onboarding=profile"
+          : "/parent"
+      );
       router.refresh();
     } finally {
       setLoading(false);

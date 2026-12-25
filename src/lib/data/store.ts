@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
-import { isSupabaseAdminConfigured } from "@/lib/supabase/env";
+import { isSupabaseAdminConfigured, isTestMode } from "@/lib/supabase/env";
 import { DEMO_PARENT_ID } from "@/lib/auth/parent-session";
 import type {
   ChildProfile,
@@ -24,7 +24,13 @@ interface LocalDbState {
   practiceWords: PracticeWord[];
 }
 
-const LOCAL_DB_PATH = path.join(process.cwd(), ".next", "doodledo-dev-store.json");
+const LOCAL_DB_PATH =
+  process.env.DOODLEDO_LOCAL_DB_PATH ||
+  path.join(
+    process.cwd(),
+    ".next",
+    isTestMode() ? "doodledo-test-store.json" : "doodledo-dev-store.json",
+  );
 
 declare global {
   var __doodledoLocalDb: LocalDbState | undefined;
@@ -210,8 +216,8 @@ function createInitialLocalState(): LocalDbState {
 function loadLocalDb(): LocalDbState {
   if (globalThis.__doodledoLocalDb) return globalThis.__doodledoLocalDb;
   try {
-    if (fs.existsSync(LOCAL_DB_PATH)) {
-      const raw = fs.readFileSync(LOCAL_DB_PATH, "utf8");
+    if (fs.existsSync(/* turbopackIgnore: true */ LOCAL_DB_PATH)) {
+      const raw = fs.readFileSync(/* turbopackIgnore: true */ LOCAL_DB_PATH, "utf8");
       const parsed = JSON.parse(raw) as LocalDbState;
       globalThis.__doodledoLocalDb = parsed;
       return parsed;
@@ -1474,12 +1480,47 @@ export async function deleteAllChildDataByParent(parentId: string): Promise<void
   const now = new Date().toISOString();
   if (isSupabaseAdminConfigured()) {
     const admin = createSupabaseAdminClient()!;
-    await admin.from("practice_words").delete().eq("parent_id", parentId);
-    await admin.from("stories").delete().eq("parent_id", parentId);
-    await admin
+
+    const [{ data: stories }, { data: chapters }] = await Promise.all([
+      admin
+        .from("stories")
+        .select("character_image_path")
+        .eq("parent_id", parentId),
+      admin
+        .from("story_chapters")
+        .select("finding_image_path")
+        .eq("parent_id", parentId),
+    ]);
+
+    const paths = [
+      ...(stories ?? []).map((s) => s.character_image_path),
+      ...(chapters ?? []).map((c) => c.finding_image_path),
+    ].filter(
+      (p): p is string =>
+        Boolean(p && !p.startsWith("/") && !p.startsWith("data:")),
+    );
+
+    if (paths.length > 0) {
+      await admin.storage.from("doodledo-media").remove(paths);
+    }
+
+    const { error: pwErr } = await admin
+      .from("practice_words")
+      .delete()
+      .eq("parent_id", parentId);
+    if (pwErr) throw new Error(pwErr.message);
+
+    const { error: stErr } = await admin
+      .from("stories")
+      .delete()
+      .eq("parent_id", parentId);
+    if (stErr) throw new Error(stErr.message);
+
+    const { error: chErr } = await admin
       .from("children")
       .update({ session_revoked_before: now })
       .eq("parent_id", parentId);
+    if (chErr) throw new Error(chErr.message);
     return;
   }
 

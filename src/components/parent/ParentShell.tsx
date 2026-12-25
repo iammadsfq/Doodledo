@@ -34,19 +34,68 @@ export function ParentShell({ children }: { children: React.ReactNode }) {
   const [copied, setCopied] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
+  const [manualProfileOpen, setManualProfileOpen] = useState(false);
+  const [dismissedChildId, setDismissedChildId] = useState<number | null>(null);
 
   const activeChild = data?.children[0];
-  const [nickname, setNickname] = useState("");
-  const [ageYears, setAgeYears] = useState(6);
+  const [draftNickname, setDraftNickname] = useState<string | null>(null);
+  const [draftAgeYears, setDraftAgeYears] = useState<number | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
+
+  const fromSignupQuery =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("onboarding") === "profile";
+
+  const isDefaultUntouched = Boolean(
+    activeChild &&
+      activeChild.nickname.trim().toLowerCase() === "anak" &&
+      (typeof window === "undefined" ||
+        !window.sessionStorage.getItem(
+          `doodledo_profile_prompted_${activeChild.id}`,
+        )),
+  );
+
+  const isOnboardingProfile = Boolean(
+    activeChild &&
+      dismissedChildId !== activeChild.id &&
+      (fromSignupQuery || isDefaultUntouched),
+  );
+
+  const profileOpen = manualProfileOpen || isOnboardingProfile;
+
+  const nickname =
+    draftNickname !== null
+      ? draftNickname
+      : isOnboardingProfile &&
+          activeChild?.nickname.trim().toLowerCase() === "anak"
+        ? ""
+        : (activeChild?.nickname ?? "");
+
+  const ageYears =
+    draftAgeYears !== null ? draftAgeYears : (activeChild?.ageYears ?? 6);
+
+  const closeProfileModal = () => {
+    if (activeChild && typeof window !== "undefined") {
+      window.sessionStorage.setItem(
+        `doodledo_profile_prompted_${activeChild.id}`,
+        "1"
+      );
+      if (window.location.search.includes("onboarding=profile")) {
+        router.replace(pathname);
+      }
+      setDismissedChildId(activeChild.id);
+    }
+    setManualProfileOpen(false);
+    setDraftNickname(null);
+    setDraftAgeYears(null);
+  };
 
   const openProfileModal = () => {
     if (activeChild) {
-      setNickname(activeChild.nickname);
-      setAgeYears(activeChild.ageYears);
+      setDraftNickname(activeChild.nickname);
+      setDraftAgeYears(activeChild.ageYears);
     }
-    setProfileOpen(true);
+    setManualProfileOpen(true);
   };
 
   const handleCopyCode = async () => {
@@ -96,7 +145,7 @@ export function ParentShell({ children }: { children: React.ReactNode }) {
         }),
       });
       await refresh();
-      setProfileOpen(false);
+      closeProfileModal();
     } finally {
       setSavingProfile(false);
     }
@@ -295,17 +344,23 @@ export function ParentShell({ children }: { children: React.ReactNode }) {
                 id="profil-anak-title"
                 className="font-display text-[30px] leading-none text-[#3a2316]"
               >
-                Profil anak
+                {isOnboardingProfile ? "Atur profil anak" : "Profil anak"}
               </h2>
               <button
                 type="button"
-                onClick={() => setProfileOpen(false)}
+                onClick={closeProfileModal}
                 aria-label="Tutup"
                 className="flex h-[44px] w-[44px] items-center justify-center rounded-[12px] border-[3px] border-[#3a2316] bg-[#fff7e3] pb-0.5 text-[#3a2316] shadow-[0_3px_0_#3a2316,inset_0_-4px_0_0_#e3cb96]"
               >
                 <X className="h-5 w-5 stroke-[2.5]" />
               </button>
             </div>
+
+            {isOnboardingProfile && (
+              <p className="mt-2 font-kid text-[15px] leading-[1.4] text-[#6b5138]">
+                Isi nama panggilan dan usia anak dulu supaya cerita langsung pas.
+              </p>
+            )}
 
             <div className="mt-5">
               <label
@@ -318,9 +373,11 @@ export function ParentShell({ children }: { children: React.ReactNode }) {
                 id="child-nickname-input"
                 type="text"
                 value={nickname}
-                onChange={(e) => setNickname(e.target.value)}
+                onChange={(e) => setDraftNickname(e.target.value)}
+                placeholder="Contoh: Bima atau Nara"
+                autoFocus={isOnboardingProfile}
                 required
-                className="mt-1.5 h-[52px] w-full rounded-[12px] border-[3px] border-[#3a2316] bg-white px-3.5 font-kid text-[18px] text-[#3a2316] outline-none focus:border-[#2e4a7d]"
+                className="mt-1.5 h-[52px] w-full rounded-[12px] border-[3px] border-[#3a2316] bg-white px-3.5 font-kid text-[18px] text-[#3a2316] placeholder:text-[#9c8770] outline-none focus:border-[#2e4a7d]"
               />
             </div>
 
@@ -335,7 +392,7 @@ export function ParentShell({ children }: { children: React.ReactNode }) {
                     <button
                       key={age}
                       type="button"
-                      onClick={() => setAgeYears(age)}
+                      onClick={() => setDraftAgeYears(age)}
                       className={`flex h-[54px] items-center justify-center rounded-[14px] border-[3px] border-[#3a2316] font-display text-[22px] text-[#3a2316] transition-colors ${
                         selected
                           ? "bg-[#ffc83d] shadow-[inset_0_-4px_0_0_#d99a12]"

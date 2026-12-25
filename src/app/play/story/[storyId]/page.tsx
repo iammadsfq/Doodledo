@@ -16,10 +16,10 @@ import type {
 
 const CHAPTER_STAGE_LABELS: Record<number, string> = {
   1: "Orientasi",
-  2: "Petualangan",
-  3: "Tantangan",
-  4: "Puncak",
-  5: "Penutup",
+  2: "Komplikasi",
+  3: "Eskalasi",
+  4: "Klimaks",
+  5: "Resolusi",
 };
 
 export default function StoryChapterPage({
@@ -30,53 +30,59 @@ export default function StoryChapterPage({
   const { storyId } = use(params);
   const [story, setStory] = useState<Story | null>(null);
   const [chapterIndex, setChapterIndex] = useState(0);
-  const [evalResult, setEvalResult] = useState<{
-    accuracy: number;
-    passed: boolean;
-    wordResults: WordEvalResult[];
-  } | null>(null);
+  const [evalByChapter, setEvalByChapter] = useState<
+    Record<
+      number,
+      {
+        accuracy: number;
+        passed: boolean;
+        wordResults: WordEvalResult[];
+      }
+    >
+  >({});
   const [saving, setSaving] = useState(false);
   const [showKeyboardFallback, setShowKeyboardFallback] = useState(false);
   const [manualText, setManualText] = useState("");
   const [animState, setAnimState] = useState<CharacterAnimState>("idle");
 
-  const loadStory = useCallback(async () => {
-    const res = await fetch(`/api/child/stories/${storyId}`);
-    if (!res.ok) return;
-    const data = (await res.json()) as { story: Story };
-    setStory(data.story);
-    const chapters = data.story.chapters ?? [];
-    const activeIdx = chapters.findIndex(
-      (c) => c.status === "active" || c.status === "read_passed"
-    );
-    setChapterIndex(
-      activeIdx >= 0 ? activeIdx : Math.max(0, chapters.length - 1)
-    );
-  }, [storyId]);
-
   useEffect(() => {
-    loadStory();
-  }, [loadStory]);
+    let cancelled = false;
+    fetch(`/api/child/stories/${storyId}`)
+      .then(async (res) => {
+        if (cancelled || !res.ok) return;
+        const data = (await res.json()) as { story: Story };
+        setStory(data.story);
+        const chapters = data.story.chapters ?? [];
+        const activeIdx = chapters.findIndex(
+          (c) => c.status === "active" || c.status === "read_passed"
+        );
+        setChapterIndex(
+          activeIdx >= 0 ? activeIdx : Math.max(0, chapters.length - 1)
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [storyId]);
 
   const chapters = story?.chapters ?? [];
   const chapter: StoryChapter | undefined = chapters[chapterIndex];
 
-  useEffect(() => {
-    if (!chapter) return;
+  const evalResult = useMemo(() => {
+    if (!chapter) return null;
+    if (evalByChapter[chapter.id]) return evalByChapter[chapter.id];
     if (chapter.readWordResults.length > 0 && chapter.readAccuracy !== null) {
-      setEvalResult({
+      return {
         accuracy: chapter.readAccuracy,
         passed:
           chapter.status === "read_passed" ||
           chapter.status === "completed" ||
           chapter.readAccuracy >= READING_PASS_THRESHOLD,
         wordResults: chapter.readWordResults,
-      });
-    } else {
-      setEvalResult(null);
+      };
     }
-    setManualText("");
-  }, [chapter]);
+    return null;
+  }, [chapter, evalByChapter]);
 
   const submitTranscript = useCallback(
     async (spoken: string) => {
@@ -100,7 +106,10 @@ export default function StoryChapterPage({
               wordResults: WordEvalResult[];
             };
           };
-          setEvalResult(data.evaluation);
+          setEvalByChapter((prev) => ({
+            ...prev,
+            [chapter.id]: data.evaluation,
+          }));
           setAnimState(data.evaluation.passed ? "celebrate" : "curious");
           setStory((prev) =>
             prev
@@ -155,7 +164,13 @@ export default function StoryChapterPage({
     );
   }
 
-  const clueNorm = normalizeWord(chapter.clueHighlight);
+  const clueWordSet = new Set(
+    chapter.clueHighlight
+      .trim()
+      .split(/\s+/)
+      .map(normalizeWord)
+      .filter(Boolean)
+  );
   const correctCount =
     evalResult?.wordResults.filter(
       (w) => w.normalized.length > 0 && w.status === "correct"
@@ -224,7 +239,10 @@ export default function StoryChapterPage({
                   <button
                     type="button"
                     disabled={isLocked}
-                    onClick={() => setChapterIndex(idx)}
+                    onClick={() => {
+                      setChapterIndex(idx);
+                      setManualText("");
+                    }}
                     className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-4 border-[#3a2316] font-display text-[16px] leading-none transition-colors ${
                       isCurrent
                         ? "bg-[#ffc83d] text-[#3a2316]"
@@ -286,7 +304,7 @@ export default function StoryChapterPage({
         <section className="flex flex-1 flex-col justify-between rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] p-4 shadow-[0_6px_0_#3a2316]">
           <div className="flex flex-wrap gap-x-1.5 gap-y-2 font-kid text-[22.5px] leading-[1.48] text-[#3a2316]">
             {displayTokens.map((item, idx) => {
-              const isClue = item.normalized === clueNorm;
+              const isClue = clueWordSet.has(item.normalized);
               const tokenClass = isClue
                 ? "rounded-[7px] bg-[#ffc83d] px-1.5 font-bold text-[#3a2316]"
                 : item.status === "correct"

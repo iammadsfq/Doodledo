@@ -28,8 +28,10 @@ export default function ArCharacterPage({
       });
   }, [storyId]);
 
+  const readyForCamera = Boolean(story) && !useFallback2d;
+
   useEffect(() => {
-    if (useFallback2d) return;
+    if (!readyForCamera) return;
     let active = true;
     let stream: MediaStream | null = null;
 
@@ -39,26 +41,37 @@ export default function ArCharacterPage({
         return;
       }
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "environment" },
-          audio: false,
-        });
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: "environment" } },
+            audio: false,
+          });
+        } catch {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: true,
+            audio: false,
+          });
+        }
         if (!active) {
           stream.getTracks().forEach((t) => t.stop());
           return;
         }
-        if (videoRef.current) videoRef.current.srcObject = stream;
+        const video = videoRef.current;
+        if (video) {
+          video.srcObject = stream;
+          await video.play().catch(() => {});
+        }
       } catch {
-        setUseFallback2d(true);
+        if (active) setUseFallback2d(true);
       }
     }
 
-    initCam();
+    void initCam();
     return () => {
       active = false;
       stream?.getTracks().forEach((t) => t.stop());
     };
-  }, [useFallback2d]);
+  }, [readyForCamera]);
 
   const greeting = story
     ? `Hai, aku ${story.characterName}! Aku mau main.`

@@ -1,10 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { LogOut, User } from "lucide-react";
+import { ParentalGateModal } from "@/components/shared/ParentalGateModal";
 import type { ChildProfile, Story } from "@/types/doodledo";
 
 export default function PlayHomePage() {
+  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [child, setChild] = useState<ChildProfile | null>(null);
   const [stories, setStories] = useState<Story[]>([]);
@@ -13,9 +17,10 @@ export default function PlayHomePage() {
   const [code, setCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [parentGateOpen, setParentGateOpen] = useState(false);
+  const [loggingOutChild, setLoggingOutChild] = useState(false);
 
-  const loadSession = useCallback(async () => {
-    setLoading(true);
+  const fetchSessionData = useCallback(async () => {
     try {
       const res = await fetch("/api/child/session");
       if (res.ok) {
@@ -35,9 +40,36 @@ export default function PlayHomePage() {
     }
   }, []);
 
+  const loadSession = useCallback(async () => {
+    setLoading(true);
+    await fetchSessionData();
+  }, [fetchSessionData]);
+
   useEffect(() => {
-    loadSession();
-  }, [loadSession]);
+    let cancelled = false;
+    fetch("/api/child/session")
+      .then(async (res) => {
+        if (cancelled) return;
+        if (res.ok) {
+          const data = (await res.json()) as {
+            child: ChildProfile;
+            stories: Story[];
+            unmasteredWordCount: number;
+          };
+          setChild(data.child);
+          setStories(data.stories);
+          setUnmasteredCount(data.unmasteredWordCount);
+        } else {
+          setChild(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const submitPairing = useCallback(
     async (codeToSubmit: string) => {
@@ -72,6 +104,23 @@ export default function PlayHomePage() {
     setError(null);
     setCode((prev) => prev.slice(0, -1));
   }, []);
+
+  const handleChildLogout = useCallback(async () => {
+    if (loggingOutChild) return;
+    setLoggingOutChild(true);
+    try {
+      await fetch("/api/child/session", { method: "DELETE" });
+      setChild(null);
+      setStories([]);
+      setUnmasteredCount(0);
+      setCode("");
+      setError(null);
+      setParentGateOpen(false);
+      router.refresh();
+    } finally {
+      setLoggingOutChild(false);
+    }
+  }, [loggingOutChild, router]);
 
   // Keyboard support for desktop testing
   useEffect(() => {
@@ -300,19 +349,20 @@ export default function PlayHomePage() {
           </h1>
         </div>
 
-        <Link
-          href="/"
-          aria-label="Kembali ke Pilih Peran"
+        <button
+          type="button"
+          onClick={() => setParentGateOpen(true)}
+          aria-label="Menu Orang Tua"
           className="flex h-[46px] shrink-0 items-center gap-1.5 rounded-[14px] border-4 border-[#3a2316] bg-[#fff7e3] px-3 pb-0.5 font-display text-[16px] text-[#3a2316] shadow-[0_4px_0_#3a2316,inset_0_-5px_0_0_#e3cb96] transition-transform active:translate-y-[2px]"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/assets/kid/icon-back.svg"
+            src="/assets/kid/icon-lock.svg"
             alt=""
             className="h-5 w-5 object-contain"
           />
-          <span>Peran</span>
-        </Link>
+          <span>Ortu</span>
+        </button>
       </header>
 
       {/* Main Content */}
@@ -499,6 +549,49 @@ export default function PlayHomePage() {
           </>
         )}
       </main>
+
+      <ParentalGateModal
+        open={parentGateOpen}
+        title="Khusus Orang Tua"
+        subtitle="Jawab hitungan ini untuk keluar akun anak atau membuka Web Orang Tua."
+        onClose={() => setParentGateOpen(false)}
+      >
+        <p className="font-kid text-[15px] leading-[1.4] text-[#6b5138]">
+          Pilih tindakan untuk perangkat ini:
+        </p>
+
+        <button
+          type="button"
+          disabled={loggingOutChild}
+          onClick={() => void handleChildLogout()}
+          className="flex h-[56px] w-full items-center justify-center gap-2 rounded-[14px] border-[3px] border-[#3a2316] bg-[#c93a28] pb-0.5 font-display text-[20px] text-white shadow-[0_4px_0_#3a2316,inset_0_-5px_0_0_#8f2418] transition-transform active:translate-y-[2px] disabled:opacity-60"
+        >
+          <LogOut className="h-5 w-5 stroke-[2.5]" />
+          <span>
+            {loggingOutChild ? "Mengeluarkan..." : "Keluar Akun Anak"}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setParentGateOpen(false);
+            router.push("/parent");
+          }}
+          className="flex h-[56px] w-full items-center justify-center gap-2 rounded-[14px] border-[3px] border-[#3a2316] bg-[#74c947] pb-0.5 font-display text-[20px] text-[#3a2316] shadow-[0_4px_0_#3a2316,inset_0_-5px_0_0_#4e9c2b] transition-transform active:translate-y-[2px]"
+        >
+          <User className="h-5 w-5 stroke-[2.5]" />
+          <span>Buka Web Orang Tua</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setParentGateOpen(false)}
+          className="flex h-[50px] w-full items-center justify-center rounded-[14px] border-[3px] border-[#3a2316] bg-[#fff7e3] pb-0.5 font-display text-[18px] text-[#3a2316] shadow-[0_3px_0_#3a2316,inset_0_-4px_0_0_#e3cb96]"
+        >
+          Kembali ke Anak
+        </button>
+      </ParentalGateModal>
     </div>
   );
 }

@@ -29,8 +29,10 @@ export default function ParentStoryDetailPage({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [holdProgress, setHoldProgress] = useState(0);
   const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const holdRafRef = useRef<number | null>(null);
   const holdStartRef = useRef<number | null>(null);
+  const activePointerIdRef = useRef<number | null>(null);
 
   const story = data?.stories.find((s) => s.id === Number(storyId));
 
@@ -62,17 +64,36 @@ export default function ParentStoryDetailPage({
   const executeDelete = async () => {
     if (deleting) return;
     setDeleting(true);
+    setDeleteError(null);
     try {
-      await fetch(`/api/parent/stories/${story.id}`, { method: "DELETE" });
+      const res = await fetch(`/api/parent/stories/${story.id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        setDeleteError("Gagal menghapus cerita. Coba lagi.");
+        return;
+      }
       await refresh();
       router.push("/parent");
+    } catch {
+      setDeleteError("Koneksi terputus. Coba lagi.");
     } finally {
       setDeleting(false);
+      setHoldProgress(0);
     }
   };
 
-  const startHold = () => {
+  const startHold = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (deleting) return;
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    activePointerIdRef.current = e.pointerId;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture is unavailable
+    }
+    setDeleteError(null);
+    if (holdRafRef.current) cancelAnimationFrame(holdRafRef.current);
     holdStartRef.current = performance.now();
     const tick = (now: number) => {
       if (holdStartRef.current === null) return;
@@ -83,6 +104,8 @@ export default function ParentStoryDetailPage({
       setHoldProgress(pct);
       if (pct >= 100) {
         holdStartRef.current = null;
+        holdRafRef.current = null;
+        activePointerIdRef.current = null;
         void executeDelete();
       } else {
         holdRafRef.current = requestAnimationFrame(tick);
@@ -91,7 +114,15 @@ export default function ParentStoryDetailPage({
     holdRafRef.current = requestAnimationFrame(tick);
   };
 
-  const cancelHold = () => {
+  const cancelHold = (e?: React.PointerEvent<HTMLButtonElement>) => {
+    if (
+      e &&
+      activePointerIdRef.current !== null &&
+      e.pointerId !== activePointerIdRef.current
+    ) {
+      return;
+    }
+    activePointerIdRef.current = null;
     holdStartRef.current = null;
     if (holdRafRef.current) {
       cancelAnimationFrame(holdRafRef.current);
@@ -176,7 +207,13 @@ export default function ParentStoryDetailPage({
       {/* Chapters Storybook Card */}
       <section className="divide-y-2 divide-[#e9dcb8] rounded-[20px] border-4 border-[#3a2316] bg-white shadow-[0_6px_0_#3a2316]">
         {(story.chapters ?? []).map((ch, idx) => {
-          const clueNorm = normalizeWord(ch.clueHighlight);
+          const clueWordSet = new Set(
+            ch.clueHighlight
+              .trim()
+              .split(/\s+/)
+              .map(normalizeWord)
+              .filter(Boolean)
+          );
           const stageLabel =
             CHAPTER_STAGES[ch.chapterNumber] ?? `Bab ${ch.chapterNumber}`;
           const tiltClass = idx % 2 === 0 ? "-rotate-1" : "rotate-1";
@@ -199,7 +236,7 @@ export default function ParentStoryDetailPage({
                 {ch.readWordResults.length > 0 ? (
                   <p className="flex flex-wrap gap-x-1.5 gap-y-1.5 font-kid text-[18px] leading-[1.6] text-[#23641a]">
                     {ch.readWordResults.map((w, i) => {
-                      const isClue = w.normalized === clueNorm;
+                      const isClue = clueWordSet.has(w.normalized);
                       if (isClue) {
                         return (
                           <span
@@ -296,6 +333,11 @@ export default function ParentStoryDetailPage({
               Teks cerita, hasil baca, dan {story.totalChapters} foto temuan
               akan hilang. Ini tidak bisa dibatalkan.
             </p>
+            {deleteError && (
+              <p className="mt-2 font-kid text-[15px] font-bold text-[#a62819]">
+                {deleteError}
+              </p>
+            )}
 
             {/* Hold 3 Seconds Button */}
             <div className="mt-5 space-y-3">
@@ -304,9 +346,11 @@ export default function ParentStoryDetailPage({
                 disabled={deleting}
                 onPointerDown={startHold}
                 onPointerUp={cancelHold}
-                onPointerLeave={cancelHold}
                 onPointerCancel={cancelHold}
-                className="relative flex h-[56px] w-full select-none items-center justify-center overflow-hidden rounded-[14px] border-[3px] border-[#3a2316] bg-[#c93a28] pb-0.5 font-display text-[20px] text-white shadow-[0_4px_0_#3a2316,inset_0_-5px_0_0_#8f2418]"
+                onLostPointerCapture={cancelHold}
+                onContextMenu={(e) => e.preventDefault()}
+                style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none" }}
+                className="relative flex h-[56px] w-full touch-none select-none items-center justify-center overflow-hidden rounded-[14px] border-[3px] border-[#3a2316] bg-[#c93a28] pb-0.5 font-display text-[20px] text-white shadow-[0_4px_0_#3a2316,inset_0_-5px_0_0_#8f2418]"
               >
                 <span
                   aria-hidden="true"

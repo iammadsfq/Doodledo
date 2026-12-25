@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { PlayHeader } from "@/components/play/PlayHeader";
 import { SpeechStatusBar } from "@/components/play/SpeechStatusBar";
 import { useSpeechRecognition } from "@/components/play/useSpeechRecognition";
@@ -75,22 +75,21 @@ export default function PracticeWordsPage() {
   const [showKeyboardFallback, setShowKeyboardFallback] = useState(false);
   const [manualInput, setManualInput] = useState("");
 
-  const loadWords = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/child/practice-words");
-      if (res.ok) {
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/child/practice-words")
+      .then(async (res) => {
+        if (cancelled || !res.ok) return;
         const data = (await res.json()) as { words: PracticeWord[] };
         setWords(data.words);
-      }
-    } finally {
-      setLoading(false);
-    }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
-
-  useEffect(() => {
-    loadWords();
-  }, [loadWords]);
 
   // Keep the just-mastered word visible in the active card until child taps "Kata Berikutnya"
   const unmastered = words.filter(
@@ -102,33 +101,30 @@ export default function PracticeWordsPage() {
   const current =
     unmastered[Math.min(activeIdx, Math.max(0, unmastered.length - 1))];
 
-  const checkSpoken = useCallback(
-    async (transcript: string) => {
-      if (!current || !transcript.trim()) return;
-      const ok = evaluateSingleWord(current.word, transcript);
-      if (ok) {
-        setFeedback("ok");
-        setJustMasteredWordId(current.id);
-        speakIndonesian("Bagus! Sudah bisa!");
-        const res = await fetch("/api/child/practice-words", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ wordId: current.id }),
-        });
-        if (res.ok) {
-          setWords((prev) =>
-            prev.map((w) =>
-              w.id === current.id ? { ...w, mastered: true } : w
-            )
-          );
-          setManualInput("");
-        }
-      } else {
-        setFeedback("retry");
+  const checkSpoken = async (transcript: string) => {
+    if (!current || !transcript.trim()) return;
+    const ok = evaluateSingleWord(current.word, transcript);
+    if (ok) {
+      setFeedback("ok");
+      setJustMasteredWordId(current.id);
+      speakIndonesian("Bagus! Sudah bisa!");
+      const res = await fetch("/api/child/practice-words", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ wordId: current.id }),
+      });
+      if (res.ok) {
+        setWords((prev) =>
+          prev.map((w) =>
+            w.id === current.id ? { ...w, mastered: true } : w
+          )
+        );
+        setManualInput("");
       }
-    },
-    [current]
-  );
+    } else {
+      setFeedback("retry");
+    }
+  };
 
   const stt = useSpeechRecognition({
     onFinalTranscript: checkSpoken,

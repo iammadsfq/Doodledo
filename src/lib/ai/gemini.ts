@@ -7,13 +7,15 @@ import type {
   MotionArchetype,
 } from "@/types/doodledo";
 
-const MODEL_NAME = "gemini-3.5-flash-lite";
+const MODEL_NAME = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
 
 const characterAnalysisSchema = z.object({
   characterType: z.string().min(1),
   motionArchetype: z.enum(["flyer", "bouncy", "walker", "roller", "floater"]),
   dominantColors: z.array(z.string()).default(["#18181b"]),
   suggestedNames: z.array(z.string()).min(1).max(4),
+  visualTraits: z.array(z.string()).default([]),
+  mood: z.string().default("ceria"),
 });
 
 const generatedStorySchema = z.object({
@@ -72,6 +74,8 @@ export async function analyzeCharacterImage(
       motionArchetype: "flyer",
       dominantColors: ["#18181b", "#71717a"],
       suggestedNames: ["Kiko", "Bobo", "Milo"],
+      visualTraits: ["sayap mungil", "ekspresi ceria"],
+      mood: "ceria",
     };
   }
 
@@ -88,7 +92,7 @@ export async function analyzeCharacterImage(
               text: [
                 "Analisa gambar karakter buatan tangan anak usia 5-7 tahun ini.",
                 "Balas HANYA JSON valid dengan format:",
-                `{"characterType":"kata benda singkat bahasa Indonesia (mis. kucing/naga/robot/kelinci/mobil/monster)","motionArchetype":"flyer|bouncy|walker|roller|floater","dominantColors":["#hex"],"suggestedNames":["Nama1","Nama2","Nama3"]}`,
+                `{"characterType":"kata benda singkat bahasa Indonesia (mis. kucing/naga/robot/kelinci/mobil/monster)","motionArchetype":"flyer|bouncy|walker|roller|floater","dominantColors":["#hex"],"suggestedNames":["Nama1","Nama2","Nama3"],"visualTraits":["ciri visual 1","ciri visual 2"],"mood":"ceria|penasaran|jahil|ramah|pemberani"}`,
               ].join(" "),
             },
           ],
@@ -99,12 +103,15 @@ export async function analyzeCharacterImage(
 
     const parsed = characterAnalysisSchema.parse(extractJson(res.text ?? "{}"));
     return parsed;
-  } catch {
+  } catch (err) {
+    console.error("[gemini:analyzeCharacterImage] fallback triggered:", err);
     return {
       characterType: "monster",
       motionArchetype: "bouncy",
       dominantColors: ["#18181b"],
       suggestedNames: ["Kiko", "Bobo", "Lulu"],
+      visualTraits: ["tubuh lucu", "senyum lebar"],
+      mood: "ceria",
     };
   }
 }
@@ -114,6 +121,9 @@ export async function generateDynamicStory(input: {
   characterType: string;
   motionArchetype: MotionArchetype;
   dominantColors?: string[];
+  visualTraits?: string[];
+  mood?: string;
+  localHour?: number;
   characterImageDataUrl?: string;
   ageYears?: number;
 }): Promise<{
@@ -130,32 +140,24 @@ export async function generateDynamicStory(input: {
   const type = input.characterType.trim() || "teman";
   const age = input.ageYears ?? 6;
   const wordTarget =
-    age <= 5 ? "18-28 kata" : age === 6 ? "25-40 kata" : "35-55 kata";
+    age <= 5 ? "20-30 kata" : age === 6 ? "30-45 kata" : "45-60 kata";
+  const hour = typeof input.localHour === "number" ? input.localHour : 10;
+  const timeOfDay =
+    hour >= 5 && hour < 11
+      ? "pagi"
+      : hour >= 11 && hour < 15
+        ? "siang"
+        : hour >= 15 && hour < 18
+          ? "sore"
+          : "malam";
   const ai = getClient();
 
   const fallback = {
-    title: `Petualangan ${name} si ${type}`,
+    title: `Misi Rahasia ${name} si ${type}`,
     chapters: [
       {
         chapterNumber: 1,
-        storyText: `${name} si ${type} yang ceria baru bangun pagi. Ia ingin sarapan hangat. Ayo bantu ${name} mencari sendok di dekatmu.`,
-        clueHighlight: "sendok",
-        targetObjectName: "sendok",
-        hints: [
-          "Biasanya ada di meja makan atau dapur.",
-          "Dipakai untuk makan nasi atau sup.",
-        ],
-      },
-      {
-        chapterNumber: 2,
-        storyText: `Setelah sarapan, ${name} bermain dengan semangat sampai haus. Tolong carikan gelas supaya ${name} bisa minum air segar.`,
-        clueHighlight: "gelas",
-        targetObjectName: "gelas",
-        hints: ["Benda untuk tempat air minum.", "Biasanya ada di dapur."],
-      },
-      {
-        chapterNumber: 3,
-        storyText: `${name} penasaran ingin tahu cerita baru. Ayo bantu ${name} mencari buku di rumahmu.`,
+        storyText: `${name} si ${type} yang ceria baru datang berkunjung ke rumahmu. Ia membawa peta rahasia yang terlipat di balik buku. Ayo bantu ${name} mencari buku dulu.`,
         clueHighlight: "buku",
         targetObjectName: "buku",
         hints: [
@@ -164,18 +166,35 @@ export async function generateDynamicStory(input: {
         ],
       },
       {
-        chapterNumber: 4,
-        storyText: `Hari mulai sore dan ${name} ingin bermain lempar tangkap. Ayo carikan bola atau benda berbentuk bulat di dekatmu.`,
-        clueHighlight: "bola",
-        targetObjectName: "bola",
+        chapterNumber: 2,
+        storyText: `Di peta dari buku tadi, tertulis kunci pertama bersembunyi di tempat terang. Tiba-tiba ruangan terasa redup! Ayo carikan lampu agar ${name} bisa melihat petunjuknya.`,
+        clueHighlight: "lampu",
+        targetObjectName: "lampu",
         hints: [
-          "Bentuknya bulat dan bisa menggelinding.",
-          "Sering dipakai untuk bermain.",
+          "Benda ini menyala terang saat dinyalakan.",
+          "Coba lihat di langit-langit atau meja belajar.",
+        ],
+      },
+      {
+        chapterNumber: 3,
+        storyText: `Cahaya lampu membuka jalan menuju ruang makan, tetapi ${name} mulai haus setelah berkeliling. Ayo bantu ${name} mencari gelas supaya tenaganya penuh lagi.`,
+        clueHighlight: "gelas",
+        targetObjectName: "gelas",
+        hints: ["Benda untuk tempat air minum.", "Biasanya ada di meja makan atau dapur."],
+      },
+      {
+        chapterNumber: 4,
+        storyText: `Sekarang ${name} siap membuka peti harta karun kecil! Peti itu macet dan perlu alat untuk mengungkitnya pelan. Ayo carikan sendok untuk membantu ${name}.`,
+        clueHighlight: "sendok",
+        targetObjectName: "sendok",
+        hints: [
+          "Biasanya dipakai untuk makan nasi atau sup.",
+          "Coba cari di dapur atau meja makan.",
         ],
       },
       {
         chapterNumber: 5,
-        storyText: `Malam pun tiba, ${name} si ${type} senang sekali bermain bersamamu! Ayo foto bantal empuk agar ${name} bisa tidur nyenyak.`,
+        storyText: `Hore, peti berhasil terbuka dan berisi bintang persahabatan untukmu! ${name} si ${type} senang sekali berpetualang bersamamu. Ayo foto bantal empuk tempat ${name} beristirahat.`,
         clueHighlight: "bantal",
         targetObjectName: "bantal",
         hints: [
@@ -198,20 +217,35 @@ export async function generateDynamicStory(input: {
       parts.push({ inlineData: { mimeType, data } });
     }
 
+    const traitsText = input.visualTraits?.length
+      ? `Ciri visual tokoh: ${input.visualTraits.join(", ")}.`
+      : "";
+    const moodText = input.mood ? `Ekspresi/sifat tokoh: ${input.mood}.` : "";
+
     parts.push({
       text: [
-        `Buat cerita petualangan bersambung 5 bab dalam Bahasa Indonesia hangat dan ceria untuk anak usia ${age} tahun.`,
+        `Buat cerita petualangan bersambung 5 bab dalam Bahasa Indonesia hangat, imajinatif, dan mudah dibaca nyaring untuk anak usia ${age} tahun.`,
         `Tokoh utama: ${name}, seekor/sebuah ${type} (gaya gerak: ${input.motionArchetype}).`,
+        traitsText,
+        moodText,
+        `Suasana waktu saat ini: ${timeOfDay}.`,
         input.characterImageDataUrl?.startsWith("data:")
-          ? "Lihat gambar tokoh terlampir dan masukkan ciri khas visualnya (warna, telinga/sayap/mata/ekspresi, atau sifat unik sesuai jenis tokohnya) secara alami ke dalam cerita!"
+          ? "Lihat gambar tokoh terlampir dan masukkan ciri khas visualnya (warna, bentuk tubuh, telinga/sayap/mata/ekspresi, atau sifat uniknya) secara alami ke dalam cerita!"
           : `Sesuaikan alur cerita dengan sifat unik seekor/sebuah ${type}.`,
-        "Struktur 5 bab: Bab 1 Orientasi, Bab 2 Komplikasi, Bab 3 Eskalasi, Bab 4 Klimaks, Bab 5 Resolusi.",
-        `Panjang tiap bab: sekitar ${wordTarget}, kalimat pendek murni Bahasa Indonesia (tanpa kata bahasa Inggris dan tanpa tanda bintang/markdown) yang mudah dibaca nyaring anak usia ${age} tahun.`,
-        "Di setiap bab, sisipkan 1 benda nyata berbeda yang mudah ditemukan anak di rumah (mis. lampu, sendok, gelas, buku, bantal, bola, botol, sisir, sepatu, handuk) sebagai petunjuk cerita.",
-        "Pastikan `clueHighlight` adalah kata persis seperti yang tertulis di `storyText`.",
+        "ATURAN ALUR CERPEN 5 BAB (WAJIB BERSAMBUNG SEBAB-AKIBAT, BUKAN 5 KEGIATAN TERPISAH):",
+        "- Bab 1 (Orientasi): Perkenalkan karakter beserta ciri visualnya, suasana saat ini, dan benda #1 yang memicu awal petualangan.",
+        "- Bab 2 (Komplikasi): Sambung dari benda #1 tadi, muncul masalah/misteri utama yang sesuai sifat tokoh, dan tokoh butuh benda #2.",
+        "- Bab 3 (Eskalasi): Tantangan makin seru sesuai gaya gerak tokoh; sebut keterkaitan bab sebelumnya dan minta anak cari benda #3.",
+        "- Bab 4 (Klimaks): Puncak petualangan untuk memecahkan masalah utama dengan bantuan benda #4.",
+        "- Bab 5 (Resolusi): Masalah terpecahkan dengan hangat, tokoh memuji/berterima kasih pada anak, lalu ditutup dengan benda #5.",
+        `Panjang tiap bab: sekitar ${wordTarget}, kalimat pendek murni Bahasa Indonesia (tanpa kata bahasa Inggris, tanpa emoji, dan tanpa markdown/tanda bintang).`,
+        "Di setiap bab, sisipkan 1 benda nyata BERBEDA yang mudah difoto anak di dalam/sekitar rumah (mis. buku, lampu, sendok, gelas, bantal, sepatu, botol, sisir, tas, topi, jam, cermin, daun, bunga, pintu, jendela, pensil, mainan).",
+        "Pastikan `clueHighlight` adalah kata/frasa persis (case-insensitive) yang benar-benar tertulis di dalam `storyText`, dan `hints` berisi 2 petunjuk bertingkat (petunjuk 1 umum, petunjuk 2 lebih jelas tentang lokasi/fungsi benda).",
         "Balas HANYA JSON valid dengan format:",
         `{"title":"Judul kreatif tentang ${name}","chapters":[{"chapterNumber":1,"storyText":"...","clueHighlight":"kata benda persis di storyText","targetObjectName":"nama benda","hints":["petunjuk 1","petunjuk 2"]}]}`,
-      ].join(" "),
+      ]
+        .filter(Boolean)
+        .join(" "),
     });
 
     const res = await ai.models.generateContent({
@@ -220,7 +254,31 @@ export async function generateDynamicStory(input: {
       config: { responseMimeType: "application/json" },
     });
 
-    return generatedStorySchema.parse(extractJson(res.text ?? "{}"));
+    const parsed = generatedStorySchema.parse(extractJson(res.text ?? "{}"));
+    if (parsed.chapters.length < 5) {
+      throw new Error(`Expected 5 chapters, got ${parsed.chapters.length}`);
+    }
+
+    // Ensure every chapterNumber is 1..5 and clueHighlight exists inside storyText
+    const normalizedChapters = parsed.chapters.slice(0, 5).map((ch, idx) => {
+      const lowerStory = ch.storyText.toLowerCase();
+      let clue = ch.clueHighlight.trim();
+      if (!lowerStory.includes(clue.toLowerCase())) {
+        if (lowerStory.includes(ch.targetObjectName.toLowerCase())) {
+          clue = ch.targetObjectName.trim();
+        }
+      }
+      return {
+        ...ch,
+        chapterNumber: idx + 1,
+        clueHighlight: clue,
+      };
+    });
+
+    return {
+      title: parsed.title,
+      chapters: normalizedChapters,
+    };
   } catch (err) {
     console.error("[gemini:generateDynamicStory] fallback triggered:", err);
     return fallback;

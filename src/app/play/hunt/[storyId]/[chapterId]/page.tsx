@@ -46,37 +46,53 @@ export default function TreasureHuntPage({
       });
   }, [storyId, chapterId]);
 
+  const readyForCamera = Boolean(story && chapter) && !validating && !result;
+
   useEffect(() => {
-    if (validating || result) return;
+    if (!readyForCamera) return;
     let active = true;
     let stream: MediaStream | null = null;
 
     async function initCam() {
+      setCameraError(null);
       if (!navigator.mediaDevices?.getUserMedia) {
         setCameraError("Kamera belum tersedia. Pakai Upload Foto ya!");
         return;
       }
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "environment" },
-          audio: false,
-        });
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: "environment" } },
+            audio: false,
+          });
+        } catch {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: true,
+            audio: false,
+          });
+        }
         if (!active) {
           stream.getTracks().forEach((t) => t.stop());
           return;
         }
-        if (videoRef.current) videoRef.current.srcObject = stream;
+        const video = videoRef.current;
+        if (video) {
+          video.srcObject = stream;
+          await video.play().catch(() => {});
+        }
       } catch {
-        setCameraError("Kamera belum bisa dipakai. Pakai Upload Foto ya!");
+        if (active) {
+          setCameraError("Kamera belum bisa dipakai. Pakai Upload Foto ya!");
+        }
       }
     }
 
-    initCam();
+    void initCam();
     return () => {
       active = false;
       stream?.getTracks().forEach((t) => t.stop());
     };
-  }, [validating, result]);
+  }, [readyForCamera]);
 
   const submitPhoto = async (source: File | string) => {
     if (!story || !chapter) return;

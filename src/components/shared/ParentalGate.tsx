@@ -59,7 +59,12 @@ export function ParentalGate({
     );
   }
 
-  const startHold = () => {
+  const startHold = (e: React.PointerEvent<HTMLButtonElement>) => {
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore if pointer capture is unavailable
+    }
     unlockedRef.current = false;
     startRef.current = Date.now();
     if (timerRef.current) window.clearInterval(timerRef.current);
@@ -91,9 +96,11 @@ export function ParentalGate({
       type="button"
       onPointerDown={startHold}
       onPointerUp={cancelHold}
-      onPointerLeave={cancelHold}
       onPointerCancel={cancelHold}
-      className={`relative w-full select-none overflow-hidden rounded-lg border bg-white px-4 py-3 text-sm font-medium ${borderStyle}`}
+      onLostPointerCapture={cancelHold}
+      onContextMenu={(e) => e.preventDefault()}
+      style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none" }}
+      className={`relative w-full touch-none select-none overflow-hidden rounded-lg border bg-white px-4 py-3 text-sm font-medium ${borderStyle}`}
     >
       <span
         className={`pointer-events-none absolute inset-y-0 left-0 transition-none ${fillStyle}`}

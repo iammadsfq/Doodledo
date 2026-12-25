@@ -22,6 +22,8 @@ export interface CharacterAnalysis {
   motionArchetype: MotionArchetype;
   dominantColors: string[];
   suggestedNames: string[];
+  visualTraits?: string[];
+  mood?: string;
 }
 
 export interface ParentSettings {

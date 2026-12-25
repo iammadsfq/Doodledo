@@ -26,6 +26,8 @@ export default function ScanCharacterPage() {
   const [characterType, setCharacterType] = useState("teman");
   const [archetype, setArchetype] = useState<MotionArchetype>("bouncy");
   const [dominantColors, setDominantColors] = useState<string[]>(["#8b6be8"]);
+  const [visualTraits, setVisualTraits] = useState<string[]>([]);
+  const [mood, setMood] = useState<string>("ceria");
   const [suggestedNames, setSuggestedNames] = useState<string[]>([
     "Gigo",
     "Bubu",
@@ -56,10 +58,18 @@ export default function ScanCharacterPage() {
         return;
       }
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "environment" },
-          audio: false,
-        });
+        let stream: MediaStream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: "environment" } },
+            audio: false,
+          });
+        } catch {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: true,
+            audio: false,
+          });
+        }
         if (!active) {
           stream.getTracks().forEach((t) => t.stop());
           return;
@@ -67,9 +77,10 @@ export default function ScanCharacterPage() {
         streamRef.current = stream;
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
+          await videoRef.current.play().catch(() => {});
         }
       } catch {
-        setCameraError("Kameranya belum bisa dipakai");
+        if (active) setCameraError("Kameranya belum bisa dipakai");
       }
     }
 
@@ -110,11 +121,14 @@ export default function ScanCharacterPage() {
         setCharacterType(data.analysis.characterType);
         setArchetype(data.analysis.motionArchetype);
         setDominantColors(data.analysis.dominantColors);
+        setVisualTraits(data.analysis.visualTraits ?? []);
+        setMood(data.analysis.mood ?? "ceria");
         if (data.analysis.suggestedNames?.length) {
           setSuggestedNames(data.analysis.suggestedNames.slice(0, 3));
         }
-        if (!characterName && data.analysis.suggestedNames[0]) {
-          setCharacterName(data.analysis.suggestedNames[0]);
+        const firstSuggested = data.analysis.suggestedNames[0];
+        if (firstSuggested) {
+          setCharacterName((prev) => (prev.trim() ? prev : firstSuggested));
         }
       }
     } catch {
@@ -153,6 +167,9 @@ export default function ScanCharacterPage() {
           characterType,
           motionArchetype: archetype,
           dominantColors,
+          visualTraits,
+          mood,
+          localHour: new Date().getHours(),
           characterImageDataUrl: croppedImage,
         }),
       });
