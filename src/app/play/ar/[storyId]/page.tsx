@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { use, useEffect, useRef, useState } from "react";
+import { Box } from "lucide-react";
 import { CharacterSprite } from "@/components/play/CharacterSprite";
+import { Character3DViewer } from "@/components/play/Character3DViewer";
 import { speakIndonesian } from "@/lib/speech/tts";
 import type { CharacterAnimState, Story } from "@/types/doodledo";
 
@@ -16,6 +18,7 @@ export default function ArCharacterPage({
 
   const [story, setStory] = useState<Story | null>(null);
   const [useFallback2d, setUseFallback2d] = useState(false);
+  const [is3DMode, setIs3DMode] = useState(true);
   const [animState, setAnimState] = useState<CharacterAnimState>("idle");
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
   const [pos, setPos] = useState({ x: 0, y: 0 });
@@ -144,19 +147,35 @@ export default function ArCharacterPage({
           />
         </Link>
 
-        <button
-          type="button"
-          onClick={() => setUseFallback2d((v) => !v)}
-          className="flex h-[54px] items-center gap-2 rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-4 pb-1 font-display text-[19px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#e3cb96] transition-transform active:translate-y-[2px]"
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/assets/kid/icon-switch-bg.svg"
-            alt=""
-            className="h-[23px] w-[23px] object-contain"
-          />
-          <span>{useFallback2d ? "Pakai Kamera" : "Latar Meja 2D"}</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIs3DMode((v) => !v)}
+            aria-pressed={is3DMode}
+            className={`flex h-[54px] items-center gap-1.5 rounded-[18px] border-4 border-[#3a2316] px-3.5 pb-1 font-display text-[18px] text-[#3a2316] shadow-[0_5px_0_#3a2316] transition-transform active:translate-y-[2px] ${
+              is3DMode
+                ? "bg-[#ffc83d] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#d99a12]"
+                : "bg-[#fff7e3] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#e3cb96]"
+            }`}
+          >
+            <Box className="h-5 w-5 stroke-[2.5]" />
+            <span>{is3DMode ? "3D" : "2D"}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setUseFallback2d((v) => !v)}
+            className="flex h-[54px] items-center gap-2 rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-3.5 pb-1 font-display text-[17px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#e3cb96] transition-transform active:translate-y-[2px]"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/kid/icon-switch-bg.svg"
+              alt=""
+              className="h-[21px] w-[21px] object-contain"
+            />
+            <span>{useFallback2d ? "Kamera" : "Meja 2D"}</span>
+          </button>
+        </div>
       </div>
 
       {/* Speech Bubble + Character */}
@@ -189,20 +208,33 @@ export default function ArCharacterPage({
           />
         </button>
 
-        {/* Interactive Character */}
-        <CharacterSprite
-          src={story.characterImageUrl}
-          alt={story.characterName}
-          archetype={story.motionArchetype}
-          state={animState}
-          size="lg"
-          tiltX={tilt.x}
-          tiltY={tilt.y}
-          onTap={() => {
-            setPos({ x: 0, y: 0 });
-            handleGreet();
-          }}
-        />
+        {/* Interactive Character (3D spinable or 2D sprite) */}
+        {is3DMode ? (
+          <Character3DViewer
+            src={story.characterImageUrl}
+            alt={story.characterName}
+            archetype={story.motionArchetype}
+            state={animState}
+            onTap={() => {
+              setPos({ x: 0, y: 0 });
+              handleGreet();
+            }}
+          />
+        ) : (
+          <CharacterSprite
+            src={story.characterImageUrl}
+            alt={story.characterName}
+            archetype={story.motionArchetype}
+            state={animState}
+            size="lg"
+            tiltX={tilt.x}
+            tiltY={tilt.y}
+            onTap={() => {
+              setPos({ x: 0, y: 0 });
+              handleGreet();
+            }}
+          />
+        )}
 
         {/* Ground Shadow Pill */}
         <div

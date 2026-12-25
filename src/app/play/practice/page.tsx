@@ -128,6 +128,7 @@ export default function PracticeWordsPage() {
 
   const stt = useSpeechRecognition({
     onFinalTranscript: checkSpoken,
+    expectedText: current?.word,
   });
 
   const handleNextWord = () => {

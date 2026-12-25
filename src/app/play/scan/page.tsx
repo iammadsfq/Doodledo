@@ -2,14 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Camera, Pencil } from "lucide-react";
 import { PlayHeader } from "@/components/play/PlayHeader";
 import { CharacterSprite } from "@/components/play/CharacterSprite";
+import { DrawingCanvas } from "@/components/play/DrawingCanvas";
 import { SpeechStatusBar } from "@/components/play/SpeechStatusBar";
 import { useSpeechRecognition } from "@/components/play/useSpeechRecognition";
 import { removePaperBackgroundAndCrop } from "@/lib/media/image-processor";
 import type { CharacterAnalysis, MotionArchetype } from "@/types/doodledo";
 
-type ScanStep = "camera" | "preview" | "generating";
+type ScanStep = "camera" | "draw" | "preview" | "generating";
 
 export default function ScanCharacterPage() {
   const router = useRouter();
@@ -18,6 +20,7 @@ export default function ScanCharacterPage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [step, setStep] = useState<ScanStep>("camera");
+  const [captureOrigin, setCaptureOrigin] = useState<"camera" | "draw">("camera");
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
 
@@ -92,13 +95,18 @@ export default function ScanCharacterPage() {
     };
   }, [step]);
 
-  const processAndAnalyze = async (source: File | string) => {
+  const processAndAnalyze = async (
+    source: File | string,
+    options?: { skipBackgroundRemoval?: boolean; origin?: "camera" | "draw" },
+  ) => {
     setProcessing(true);
     setError(null);
+    if (options?.origin) setCaptureOrigin(options.origin);
     try {
       const cleaned =
-        typeof source === "string" && source.startsWith("/demo/")
-          ? source
+        options?.skipBackgroundRemoval ||
+        (typeof source === "string" && source.startsWith("/demo/"))
+          ? (source as string)
           : await removePaperBackgroundAndCrop(source);
 
       setCroppedImage(cleaned);
@@ -264,7 +272,7 @@ export default function ScanCharacterPage() {
           title="Siapa namanya?"
           onBack={() => {
             setCroppedImage(null);
-            setStep("camera");
+            setStep(captureOrigin);
           }}
         />
 
@@ -375,7 +383,7 @@ export default function ScanCharacterPage() {
               type="button"
               onClick={() => {
                 setCroppedImage(null);
-                setStep("camera");
+                setStep(captureOrigin);
               }}
               className="flex h-[68px] items-center justify-center gap-2 rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-4 pb-1 font-display text-[20px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#e3cb96] transition-transform active:translate-y-[2px]"
             >
@@ -385,7 +393,7 @@ export default function ScanCharacterPage() {
                 alt=""
                 className="h-[25px] w-[25px] object-contain"
               />
-              <span>Foto Ulang</span>
+              <span>{captureOrigin === "draw" ? "Gambar Ulang" : "Foto Ulang"}</span>
             </button>
 
             <button
@@ -408,6 +416,64 @@ export default function ScanCharacterPage() {
     );
   }
 
+  const modeTabs = (
+    <div className="relative z-20 flex gap-2 border-b-4 border-[#3a2316] bg-[#f2ddb0] px-4 py-2.5">
+      <button
+        type="button"
+        onClick={() => setStep("camera")}
+        className={`flex h-[46px] flex-1 items-center justify-center gap-2 rounded-[13px] border-[3px] border-[#3a2316] pb-0.5 font-display text-[18px] transition-colors ${
+          step === "camera"
+            ? "bg-[#ffc83d] text-[#3a2316] shadow-[0_3px_0_#3a2316,inset_0_-4px_0_0_#d99a12]"
+            : "bg-[#fff7e3] text-[#6b5138]"
+        }`}
+      >
+        <Camera className="h-5 w-5 stroke-[2.5]" />
+        <span>Foto Kertas</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => setStep("draw")}
+        className={`flex h-[46px] flex-1 items-center justify-center gap-2 rounded-[13px] border-[3px] border-[#3a2316] pb-0.5 font-display text-[18px] transition-colors ${
+          step === "draw"
+            ? "bg-[#ffc83d] text-[#3a2316] shadow-[0_3px_0_#3a2316,inset_0_-4px_0_0_#d99a12]"
+            : "bg-[#fff7e3] text-[#6b5138]"
+        }`}
+      >
+        <Pencil className="h-5 w-5 stroke-[2.5]" />
+        <span>Gambar di Layar</span>
+      </button>
+    </div>
+  );
+
+  // 3e. Gambar langsung di layar (In-App Drawing Canvas)
+  if (step === "draw") {
+    return (
+      <div className="relative flex flex-1 flex-col bg-[#8fd3c8]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/assets/kid/room-bg.svg"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+        />
+        <PlayHeader title="Gambar tokohmu" backHref="/play" />
+        {modeTabs}
+        <div className="relative z-10 flex flex-1 flex-col">
+          <DrawingCanvas
+            disabled={processing}
+            onFinishDrawing={(stickerDataUrl) => {
+              void processAndAnalyze(stickerDataUrl, {
+                skipBackgroundRemoval: true,
+                origin: "draw",
+              });
+            }}
+          />
+        </div>
+        {hiddenFileInput}
+      </div>
+    );
+  }
+
   // 3c. Kamera ditolak
   if (cameraError) {
     return (
@@ -422,6 +488,7 @@ export default function ScanCharacterPage() {
         />
 
         <PlayHeader title="Foto gambarmu" backHref="/play" />
+        {modeTabs}
 
         <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-[22px] pb-10 pt-20">
           <div className="relative w-full rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-6 py-7 text-center shadow-[0_6px_0_#3a2316]">
@@ -472,6 +539,7 @@ export default function ScanCharacterPage() {
   return (
     <div className="relative flex flex-1 flex-col bg-[#b88b5a]">
       <PlayHeader title="Foto gambarmu" backHref="/play" />
+      {modeTabs}
 
       {/* Camera Viewfinder Area */}
       <main className="relative flex flex-1 flex-col overflow-hidden">

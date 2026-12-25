@@ -6,6 +6,7 @@ import {
   preloadWhisperModel,
   transcribeWithWhisper,
 } from "@/lib/speech/whisper-client";
+import { evaluateReading, READING_PASS_THRESHOLD } from "@/lib/speech/evaluator";
 import { getSpeechStatus, setSpeechStatus } from "@/lib/speech/status-store";
 
 interface SpeechRecognitionEventLike {
@@ -54,12 +55,40 @@ function getSupportedRecorderMime(): string | undefined {
   return candidates.find((m) => MediaRecorder.isTypeSupported(m));
 }
 
+async function requestReferenceAwareTranscription(
+  blob: Blob,
+  context: { expectedText?: string; characterName?: string },
+): Promise<string> {
+  try {
+    const audioBase64 = await blobToBase64(blob);
+    const res = await fetch("/api/ai/transcribe-audio", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        audioBase64,
+        mimeType: blob.type || "audio/webm",
+        expectedText: context.expectedText,
+        characterName: context.characterName,
+      }),
+    });
+    if (!res.ok) return "";
+    const data = (await res.json()) as { transcript?: string };
+    return (data.transcript ?? "").trim();
+  } catch {
+    return "";
+  }
+}
+
 export function useSpeechRecognition(options?: {
   onFinalTranscript?: (text: string) => void;
   /** Keep mic open across pauses until user explicitly taps Stop (default: true). */
   continuous?: boolean;
   /** Auto-stop mic after this many ms of silence (default: 10000ms / 10 seconds). */
   silenceTimeoutMs?: number;
+  /** Target story/word text for reference-aware audio alignment (Layer 2). */
+  expectedText?: string;
+  /** Custom character name for phonetic disambiguation (e.g. "Jumbo"). */
+  characterName?: string;
 }) {
   const keepOpen = options?.continuous ?? true;
   const silenceTimeoutMs = options?.silenceTimeoutMs ?? 10_000;
@@ -70,14 +99,27 @@ export function useSpeechRecognition(options?: {
   const [error, setError] = useState<string | null>(null);
 
   const onFinalRef = useRef(options?.onFinalTranscript);
+  const expectedTextRef = useRef(options?.expectedText);
+  const characterNameRef = useRef(options?.characterName);
   useEffect(() => {
     onFinalRef.current = options?.onFinalTranscript;
-  }, [options?.onFinalTranscript]);
+    expectedTextRef.current = options?.expectedText;
+    characterNameRef.current = options?.characterName;
+  }, [options?.onFinalTranscript, options?.expectedText, options?.characterName]);
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+
+  // Shadow recorder captures raw audio during Web Speech so Layer 2 (Gemini
+  // reference-aware alignment) can rescue misheard child words like "Jumbo".
+  const shadowRecorderRef = useRef<MediaRecorder | null>(null);
+  const shadowStreamRef = useRef<MediaStream | null>(null);
+  const shadowChunksRef = useRef<Blob[]>([]);
+  const shadowAudioPromiseRef = useRef<Promise<Blob | null> | null>(null);
+  const shadowResolveRef = useRef<((blob: Blob | null) => void) | null>(null);
+
   const committedPrefixRef = useRef("");
   const currentSegmentRef = useRef("");
   const latestTextRef = useRef("");
@@ -97,6 +139,71 @@ export function useSpeechRecognition(options?: {
     streamRef.current = null;
   }, []);
 
+  const cleanupShadowStream = useCallback(() => {
+    shadowStreamRef.current?.getTracks().forEach((t) => t.stop());
+    shadowStreamRef.current = null;
+    shadowRecorderRef.current = null;
+  }, []);
+
+  const stopShadowRecorder = useCallback((): Promise<Blob | null> => {
+    const rec = shadowRecorderRef.current;
+    if (!rec || rec.state === "inactive") {
+      cleanupShadowStream();
+      return shadowAudioPromiseRef.current ?? Promise.resolve(null);
+    }
+    try {
+      rec.stop();
+    } catch {
+      cleanupShadowStream();
+      shadowResolveRef.current?.(null);
+      shadowResolveRef.current = null;
+    }
+    return shadowAudioPromiseRef.current ?? Promise.resolve(null);
+  }, [cleanupShadowStream]);
+
+  const startShadowRecorder = useCallback(async () => {
+    if (
+      !expectedTextRef.current ||
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      shadowStreamRef.current = stream;
+      const mimeType = getSupportedRecorderMime();
+      const rec = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
+
+      shadowChunksRef.current = [];
+      shadowAudioPromiseRef.current = new Promise<Blob | null>((resolve) => {
+        shadowResolveRef.current = resolve;
+      });
+
+      rec.ondataavailable = (e) => {
+        if (e.data.size > 0) shadowChunksRef.current.push(e.data);
+      };
+      rec.onstop = () => {
+        const blob = new Blob(shadowChunksRef.current, {
+          type: rec.mimeType || "audio/webm",
+        });
+        cleanupShadowStream();
+        shadowResolveRef.current?.(blob.size >= 400 ? blob : null);
+        shadowResolveRef.current = null;
+      };
+
+      shadowRecorderRef.current = rec;
+      rec.start();
+    } catch {
+      // Some mobile browsers disallow parallel getUserMedia + SpeechRecognition;
+      // gracefully continue with Layer 1 Web Speech + Indonesian phonetic evaluator.
+      cleanupShadowStream();
+    }
+  }, [cleanupShadowStream]);
+
   const stop = useCallback(() => {
     manualStopRef.current = true;
     clearSilenceTimer();
@@ -114,8 +221,18 @@ export function useSpeechRecognition(options?: {
     ) {
       mediaRecorderRef.current.stop();
     }
+    if (
+      shadowRecorderRef.current &&
+      shadowRecorderRef.current.state !== "inactive"
+    ) {
+      try {
+        shadowRecorderRef.current.stop();
+      } catch {
+        cleanupShadowStream();
+      }
+    }
     setIsListening(false);
-  }, [clearSilenceTimer]);
+  }, [cleanupShadowStream, clearSilenceTimer]);
 
   const resetSilenceTimer = useCallback(() => {
     clearSilenceTimer();
@@ -143,9 +260,20 @@ export function useSpeechRecognition(options?: {
       ) {
         mediaRecorderRef.current.stop();
       }
+      if (
+        shadowRecorderRef.current &&
+        shadowRecorderRef.current.state !== "inactive"
+      ) {
+        try {
+          shadowRecorderRef.current.stop();
+        } catch {
+          // ignore
+        }
+      }
       cleanupStream();
+      cleanupShadowStream();
     };
-  }, [cleanupStream, clearSilenceTimer]);
+  }, [cleanupShadowStream, cleanupStream, clearSilenceTimer]);
 
   const startOfflineRecording = useCallback(async () => {
     if (typeof window !== "undefined" && !window.isSecureContext) {
@@ -194,27 +322,44 @@ export function useSpeechRecognition(options?: {
         setIsProcessing(true);
         setError(null);
         try {
+          const expected = expectedTextRef.current;
+          const charName = characterNameRef.current;
+
           const pcm16k = await decodeBlobTo16kMono(blob);
           let text = await transcribeWithWhisper(pcm16k);
 
-          // Optional server fallback (Gemini Audio) if Whisper returns empty
-          if (!text) {
-            try {
-              const audioBase64 = await blobToBase64(blob);
-              const res = await fetch("/api/ai/transcribe-audio", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  audioBase64,
-                  mimeType: blob.type || "audio/webm",
-                }),
-              });
-              if (res.ok) {
-                const data = (await res.json()) as { transcript?: string };
-                text = (data.transcript ?? "").trim();
+          // If Whisper returns empty or scores low against expectedText, try Layer 2 Gemini Audio
+          const needsLayer2 =
+            !text ||
+            (Boolean(expected) &&
+              !getSpeechStatus().asrPreferOffline &&
+              evaluateReading(expected!, text, READING_PASS_THRESHOLD, {
+                characterName: charName,
+              }).accuracy < 80);
+
+          if (needsLayer2) {
+            const geminiText = await requestReferenceAwareTranscription(blob, {
+              expectedText: expected,
+              characterName: charName,
+            });
+            if (geminiText) {
+              if (!text || !expected) {
+                text = geminiText;
+              } else {
+                const whisperScore = evaluateReading(expected, text, READING_PASS_THRESHOLD, {
+                  characterName: charName,
+                }).accuracy;
+                const geminiScore = evaluateReading(
+                  expected,
+                  geminiText,
+                  READING_PASS_THRESHOLD,
+                  { characterName: charName },
+                ).accuracy;
+                if (geminiScore >= whisperScore) {
+                  setSpeechStatus({ asrEngine: "gemini" });
+                  text = geminiText;
+                }
               }
-            } catch {
-              // ignore optional fallback error
             }
           }
 
@@ -227,7 +372,7 @@ export function useSpeechRecognition(options?: {
           onFinalRef.current?.(text);
         } catch (err) {
           setError(
-            err instanceof Error ? err.message : "Gagal memproses suara offline."
+            err instanceof Error ? err.message : "Gagal memproses suara offline.",
           );
         } finally {
           setIsProcessing(false);
@@ -275,6 +420,7 @@ export function useSpeechRecognition(options?: {
           const code = event.error;
           if (code === "not-allowed") {
             manualStopRef.current = true;
+            void stopShadowRecorder();
             setError("Izin mikrofon ditolak.");
             setIsListening(false);
             return;
@@ -288,6 +434,7 @@ export function useSpeechRecognition(options?: {
             sessionWebSpeechFailed = true;
             switchingToOfflineRef.current = true;
             recognitionRef.current = null;
+            void stopShadowRecorder();
             setSpeechStatus({
               asrEngine: "whisper",
               asrPreferOffline: true,
@@ -296,21 +443,19 @@ export function useSpeechRecognition(options?: {
             void startOfflineRecording();
             return;
           }
-          // Ignore transient no-speech / aborted when keeping mic open for slow child readers
           if (code === "no-speech" || code === "aborted") {
             return;
           }
           manualStopRef.current = true;
+          void stopShadowRecorder();
           setError(`Mic error: ${code}`);
           setIsListening(false);
         };
 
-        rec.onend = () => {
+        rec.onend = async () => {
           recognitionRef.current = null;
           if (switchingToOfflineRef.current) return;
 
-          // If the browser auto-paused on silence while user has NOT clicked Stop,
-          // commit what was heard so far and seamlessly restart recognition.
           if (keepOpen && !manualStopRef.current) {
             if (currentSegmentRef.current) {
               committedPrefixRef.current = [
@@ -332,7 +477,46 @@ export function useSpeechRecognition(options?: {
 
           setIsListening(false);
           clearSilenceTimer();
-          const finalText = latestTextRef.current.trim();
+
+          let finalText = latestTextRef.current.trim();
+          const expected = expectedTextRef.current;
+          const charName = characterNameRef.current;
+
+          // Layer 2: Reference-Aware Audio Alignment (Duolingo-style) when Layer 1
+          // Web Speech missed words or misheard custom character names.
+          const shadowBlob = await stopShadowRecorder();
+          const layer1Accuracy =
+            expected && finalText
+              ? evaluateReading(expected, finalText, READING_PASS_THRESHOLD, {
+                  characterName: charName,
+                }).accuracy
+              : 0;
+
+          if (shadowBlob && expected && layer1Accuracy < 85) {
+            setIsProcessing(true);
+            try {
+              const geminiText = await requestReferenceAwareTranscription(
+                shadowBlob,
+                { expectedText: expected, characterName: charName },
+              );
+              if (geminiText) {
+                const layer2Accuracy = evaluateReading(
+                  expected,
+                  geminiText,
+                  READING_PASS_THRESHOLD,
+                  { characterName: charName },
+                ).accuracy;
+                if (!finalText || layer2Accuracy > layer1Accuracy) {
+                  finalText = geminiText;
+                  setTranscript(geminiText);
+                  setSpeechStatus({ asrEngine: "gemini" });
+                }
+              }
+            } finally {
+              setIsProcessing(false);
+            }
+          }
+
           if (finalText) {
             onFinalRef.current?.(finalText);
           }
@@ -347,7 +531,13 @@ export function useSpeechRecognition(options?: {
 
       launchSession();
     },
-    [clearSilenceTimer, keepOpen, resetSilenceTimer, startOfflineRecording]
+    [
+      clearSilenceTimer,
+      keepOpen,
+      resetSilenceTimer,
+      startOfflineRecording,
+      stopShadowRecorder,
+    ],
   );
 
   const start = useCallback(async () => {
@@ -367,23 +557,29 @@ export function useSpeechRecognition(options?: {
     const preferOffline = getSpeechStatus().asrPreferOffline;
     const Ctor = getSpeechCtor();
 
-    if (Ctor && !preferOffline && !sessionWebSpeechFailed) {
+    if (!preferOffline && Ctor && !sessionWebSpeechFailed) {
       try {
+        void startShadowRecorder();
         startWebSpeechSession(Ctor);
         return;
       } catch {
         sessionWebSpeechFailed = true;
+        void stopShadowRecorder();
       }
     }
 
     await startOfflineRecording();
-  }, [startOfflineRecording, startWebSpeechSession]);
+  }, [
+    startOfflineRecording,
+    startShadowRecorder,
+    startWebSpeechSession,
+    stopShadowRecorder,
+  ]);
 
   return {
     isListening,
     isProcessing,
     transcript,
-    setTranscript,
     error,
     start,
     stop,

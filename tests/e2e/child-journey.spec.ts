@@ -164,4 +164,54 @@ test.describe("Child Mobile PWA Journey", () => {
       page.getByRole("link", { name: /Bab Berikutnya/i }),
     ).toBeVisible();
   });
+
+  test("draw character directly in-app -> preview -> generate story -> interactive 3D AR mode", async ({
+    page,
+  }) => {
+    await pairAsDemoChild(page);
+
+    await page.getByRole("link", { name: /Foto Gambar/i }).click();
+    await page.waitForURL(/\/play\/scan/);
+
+    // Switch to in-app drawing canvas
+    await page.getByRole("button", { name: /Gambar di Layar/i }).click();
+    const canvas = page.getByLabel("Kanvas gambar karakter");
+    await expect(canvas).toBeVisible();
+
+    // Draw a simple character stroke on the canvas
+    const box = await canvas.boundingBox();
+    expect(box).not.toBeNull();
+    const cx = box!.x + box!.width / 2;
+    const cy = box!.y + box!.height / 2;
+    await page.mouse.move(cx - 40, cy - 30);
+    await page.mouse.down();
+    await page.mouse.move(cx + 40, cy - 30, { steps: 5 });
+    await page.mouse.move(cx + 40, cy + 40, { steps: 5 });
+    await page.mouse.move(cx - 40, cy + 40, { steps: 5 });
+    await page.mouse.move(cx - 40, cy - 30, { steps: 5 });
+    await page.mouse.up();
+
+    // Finish drawing -> goes straight to preview & naming
+    await page.getByRole("button", { name: "Selesai Gambar" }).click();
+    await expect(
+      page.getByRole("heading", { name: /Siapa namanya\?/i }),
+    ).toBeVisible({ timeout: 10_000 });
+
+    await page.getByPlaceholder("Nama tokoh").fill("Piko");
+    await page.getByRole("button", { name: /Lanjut/i }).click();
+
+    // Lands on AR page with interactive 3D character active by default
+    await page.waitForURL(/\/play\/ar\/\d+/, { timeout: 15_000 });
+    await expect(page.getByText(/Hai, aku Piko!/i)).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /Karakter 3D Piko/i }),
+    ).toBeVisible();
+
+    // Toggle 3D -> 2D and back cleanly
+    const toggle3d = page.getByRole("button", { name: "3D", exact: true });
+    await toggle3d.click();
+    await expect(
+      page.getByRole("button", { name: "2D", exact: true }),
+    ).toBeVisible();
+  });
 });

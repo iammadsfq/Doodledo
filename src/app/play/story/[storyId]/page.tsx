@@ -89,14 +89,15 @@ export default function StoryChapterPage({
       if (!chapter || !spoken.trim()) return;
       setSaving(true);
       try {
-        const res = await fetch(`/api/child/chapters/${chapter.id}/reading`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            storyText: chapter.storyText,
-            transcript: spoken,
-          }),
-        });
+      const res = await fetch(`/api/child/chapters/${chapter.id}/reading`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          storyText: chapter.storyText,
+          transcript: spoken,
+          characterName: story?.characterName,
+        }),
+      });
         if (res.ok) {
           const data = (await res.json()) as {
             chapter: StoryChapter;
@@ -126,12 +127,14 @@ export default function StoryChapterPage({
         setSaving(false);
       }
     },
-    [chapter]
+    [chapter, story?.characterName]
   );
 
   const stt = useSpeechRecognition({
     onFinalTranscript: submitTranscript,
     continuous: true,
+    expectedText: chapter?.storyText,
+    characterName: story?.characterName,
   });
 
   const displayTokens = useMemo(() => {
@@ -181,8 +184,7 @@ export default function StoryChapterPage({
   const canProceed =
     chapter.status === "read_passed" ||
     chapter.status === "completed" ||
-    Boolean(evalResult?.passed) ||
-    correctCount >= 3;
+    Boolean(evalResult?.passed);
 
   const stageLabel =
     CHAPTER_STAGE_LABELS[chapter.chapterNumber] ?? `Bab ${chapter.chapterNumber}`;

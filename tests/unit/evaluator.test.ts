@@ -3,13 +3,20 @@ import {
   evaluateReading,
   evaluateSingleWord,
   normalizeWord,
+  toIndonesianPhonetic,
 } from "@/lib/speech/evaluator";
 
-describe("speech evaluator", () => {
+describe("speech evaluator (Duolingo intelligibility-inspired)", () => {
   it("normalizes Indonesian words and strips punctuation", () => {
     expect(normalizeWord("Halo,")).toBe("halo");
     expect(normalizeWord("  Jumbo!! ")).toBe("jumbo");
     expect(normalizeWord("sendok.")).toBe("sendok");
+  });
+
+  it("maps Indonesian confusable phonemes to canonical phonetic skeletons", () => {
+    expect(toIndonesianPhonetic("syarat")).toBe(toIndonesianPhonetic("sarat"));
+    expect(toIndonesianPhonetic("lari")).toBe(toIndonesianPhonetic("lali"));
+    expect(toIndonesianPhonetic("foto")).toBe(toIndonesianPhonetic("voto"));
   });
 
   it("scores an exact read at 100% and marks passed", () => {
@@ -20,26 +27,37 @@ describe("speech evaluator", () => {
     expect(res.missedWords).toEqual([]);
   });
 
-  it("tolerates minor child r/l slips and 1-char edits on longer words", () => {
-    const story = "Kiko berlari mencari lampu terang.";
-    const res = evaluateReading(story, "Kiko bellali mencali lampu telang");
+  it("rescues custom character names misheard by ASR (e.g. 'Ini Jumbo' -> 'ini jambu')", () => {
+    const story = "Ini Jumbo yang suka mencari buku.";
+    const res = evaluateReading(story, "ini jambu yang suka mencari buku", 70, {
+      characterName: "Jumbo",
+    });
+    expect(res.accuracy).toBe(100);
+    expect(res.passed).toBe(true);
+    expect(res.missedWords).toEqual([]);
+  });
+
+  it("tolerates minor child r/l slips, final consonant softening, and ASR split tokens", () => {
+    const story = "Kiko bermain mencari sendok di rumah.";
+    const res = evaluateReading(story, "Kiko ber main mencali sendo di ruma");
     expect(res.accuracy).toBe(100);
     expect(res.passed).toBe(true);
   });
 
-  it("collects missed words >= 3 chars for practice", () => {
-    const story = "Bobo suka melihat bintang terang.";
-    const res = evaluateReading(story, "Bobo suka");
-    expect(res.accuracy).toBeLessThan(70);
-    expect(res.missedWords.map((w) => w.normalized)).toEqual([
-      "melihat",
-      "bintang",
-      "terang",
-    ]);
+  it("does not pass when child only reads 3 words of a longer chapter", () => {
+    const story =
+      "Jumbo si naga kecil datang membawa peta rahasia yang terlipat di balik buku cerita.";
+    const res = evaluateReading(story, "Jumbo si naga", 70, {
+      characterName: "Jumbo",
+    });
+    expect(res.accuracy).toBeLessThan(30);
+    expect(res.passed).toBe(false);
+    expect(res.missedWords.length).toBeGreaterThan(5);
   });
 
-  it("evaluates single-word practice accurately", () => {
-    expect(evaluateSingleWord("sendok", "itu sendok")).toBe(true);
+  it("evaluates single-word practice accurately including split tokens", () => {
+    expect(evaluateSingleWord("sendok", "itu sendo")).toBe(true);
+    expect(evaluateSingleWord("bermain", "ber main")).toBe(true);
     expect(evaluateSingleWord("lampu", "buku")).toBe(false);
   });
 });

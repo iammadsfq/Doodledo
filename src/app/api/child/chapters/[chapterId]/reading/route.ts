@@ -7,6 +7,7 @@ import { recordChapterReading } from "@/lib/data/store";
 const bodySchema = z.object({
   storyText: z.string().min(1),
   transcript: z.string(),
+  characterName: z.string().max(40).optional(),
 });
 
 export async function POST(
@@ -25,8 +26,12 @@ export async function POST(
   }
 
   try {
-    const { storyText, transcript } = bodySchema.parse(await request.json());
-    const evaluation = evaluateReading(storyText, transcript);
+    const { storyText, transcript, characterName } = bodySchema.parse(
+      await request.json(),
+    );
+    const evaluation = evaluateReading(storyText, transcript, undefined, {
+      characterName,
+    });
 
     const chapter = await recordChapterReading({
       chapterId: id,

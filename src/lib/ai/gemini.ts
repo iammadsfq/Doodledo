@@ -346,11 +346,30 @@ export async function validateTreasureHuntPhoto(input: {
 export async function transcribeChildAudio(
   audioBase64: string,
   mimeType: string,
+  context?: { expectedText?: string; characterName?: string },
 ): Promise<string> {
   const ai = getClient();
   if (!ai) return "";
 
   try {
+    const promptParts = [
+      "Dengarkan audio bacaan nyaring anak usia 5-7 tahun berbahasa Indonesia ini.",
+      "Transkripsikan HANYA kata-kata yang benar-benar diucapkan anak dalam audio secara apa adanya, tanpa komentar atau tanda kutip.",
+      "JANGAN menyalin atau mengarang kata yang tidak diucapkan anak.",
+    ];
+
+    if (context?.characterName?.trim()) {
+      promptParts.push(
+        `Catatan nama tokoh dalam cerita: "${context.characterName.trim()}". Jika anak mengucapkan bunyi yang jelas merujuk ke nama tokoh ini, tuliskan ejaan nama tokoh tersebut.`,
+      );
+    }
+    if (context?.expectedText?.trim()) {
+      promptParts.push(
+        `Teks bacaan referensi (hanya untuk membantu disambiguasi bunyi yang mirip, JANGAN salin kata yang tidak terdengar di audio): "${context.expectedText.trim()}".`,
+      );
+    }
+    promptParts.push("Jika tidak terdengar ucapan, balas string kosong.");
+
     const res = await ai.models.generateContent({
       model: MODEL_NAME,
       contents: [
@@ -358,9 +377,7 @@ export async function transcribeChildAudio(
           role: "user",
           parts: [
             { inlineData: { mimeType, data: audioBase64 } },
-            {
-              text: "Transkripsikan ucapan anak berbahasa Indonesia ini apa adanya tanpa komentar tambahan. Jika tidak terdengar ucapan, balas string kosong.",
-            },
+            { text: promptParts.join(" ") },
           ],
         },
       ],
