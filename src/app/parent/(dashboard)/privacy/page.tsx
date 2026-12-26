@@ -120,7 +120,7 @@ export default function ParentPrivacyPage() {
           Privasi
         </h1>
         <p className="mt-2 font-kid text-[17px] text-[#3a2316]">
-          Foto anak aman sejak awal. Kedua pengaman ini menyala secara bawaan.
+          Foto anak aman sejak awal. Pengaman lokasi GPS menyala secara bawaan.
         </p>
       </div>
 
@@ -157,32 +157,33 @@ export default function ParentPrivacyPage() {
           </button>
         </div>
 
-        {/* Toggle 2: Hapus Foto Mentah & Foto Gagal */}
+        {/* Toggle 2: Simpan Foto Gagal */}
         <div className="flex items-center justify-between gap-6 p-7">
           <div>
             <h2 className="font-display text-[23px] leading-tight text-[#3a2316]">
-              Hapus Foto Mentah & Foto Gagal
+              Simpan Foto Gagal
             </h2>
             <p className="mt-1 font-kid text-[16px] text-[#6b5138]">
-              Hanya foto temuan yang cocok yang masuk galeri.
+              Jika menyala, maksimal 5 foto percobaan gagal terbaru disimpan di
+              detail cerita.
             </p>
           </div>
 
           <button
             type="button"
             role="switch"
-            aria-checked={settings.deleteRawPhotos}
+            aria-checked={!settings.deleteRawPhotos}
             disabled={updating}
             onClick={() =>
               void toggleSetting("deleteRawPhotos", !settings.deleteRawPhotos)
             }
             className={`relative flex h-[44px] w-[82px] shrink-0 items-center rounded-full border-[3.5px] border-[#3a2316] p-1 transition-colors disabled:opacity-60 ${
-              settings.deleteRawPhotos ? "bg-[#74c947]" : "bg-[#e5d5b5]"
+              !settings.deleteRawPhotos ? "bg-[#74c947]" : "bg-[#e5d5b5]"
             }`}
           >
             <span
               className={`h-[30px] w-[30px] rounded-full border-[3px] border-[#3a2316] bg-white transition-transform ${
-                settings.deleteRawPhotos ? "translate-x-[36px]" : "translate-x-0"
+                !settings.deleteRawPhotos ? "translate-x-[36px]" : "translate-x-0"
               }`}
             />
           </button>

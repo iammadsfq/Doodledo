@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { use, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, Trash2, X } from "lucide-react";
+import { Check, ChevronLeft, Trash2, X } from "lucide-react";
 import { useParentWorkspace } from "@/components/parent/ParentWorkspaceContext";
 import { normalizeWord } from "@/lib/speech/evaluator";
+import type { StoryChapter } from "@/types/doodledo";
 
 const CHAPTER_STAGES: Record<number, string> = {
   1: "Orientasi",
@@ -14,6 +15,13 @@ const CHAPTER_STAGES: Record<number, string> = {
   4: "Klimaks",
   5: "Resolusi",
 };
+
+const STACK_OFFSETS = [
+  "-rotate-6 -translate-x-2 translate-y-1.5",
+  "rotate-6 translate-x-2 translate-y-1",
+  "-rotate-3 -translate-x-1 -translate-y-1",
+  "rotate-3 translate-x-1.5 -translate-y-0.5",
+];
 
 const HOLD_DURATION_MS = 3000;
 
@@ -27,12 +35,13 @@ export default function ParentStoryDetailPage({
   const { data, refresh } = useParentWorkspace();
 
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [selectedChapter, setSelectedChapter] = useState<StoryChapter | null>(
+    null
+  );
   const [holdProgress, setHoldProgress] = useState(0);
   const [deleting, setDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
   const holdRafRef = useRef<number | null>(null);
   const holdStartRef = useRef<number | null>(null);
-  const activePointerIdRef = useRef<number | null>(null);
 
   const story = data?.stories.find((s) => s.id === Number(storyId));
 
@@ -64,36 +73,17 @@ export default function ParentStoryDetailPage({
   const executeDelete = async () => {
     if (deleting) return;
     setDeleting(true);
-    setDeleteError(null);
     try {
-      const res = await fetch(`/api/parent/stories/${story.id}`, {
-        method: "DELETE",
-      });
-      if (!res.ok) {
-        setDeleteError("Gagal menghapus cerita. Coba lagi.");
-        return;
-      }
+      await fetch(`/api/parent/stories/${story.id}`, { method: "DELETE" });
       await refresh();
       router.push("/parent");
-    } catch {
-      setDeleteError("Koneksi terputus. Coba lagi.");
     } finally {
       setDeleting(false);
-      setHoldProgress(0);
     }
   };
 
-  const startHold = (e: React.PointerEvent<HTMLButtonElement>) => {
+  const startHold = () => {
     if (deleting) return;
-    if (e.button !== 0 && e.pointerType === "mouse") return;
-    activePointerIdRef.current = e.pointerId;
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore if pointer capture is unavailable
-    }
-    setDeleteError(null);
-    if (holdRafRef.current) cancelAnimationFrame(holdRafRef.current);
     holdStartRef.current = performance.now();
     const tick = (now: number) => {
       if (holdStartRef.current === null) return;
@@ -104,8 +94,6 @@ export default function ParentStoryDetailPage({
       setHoldProgress(pct);
       if (pct >= 100) {
         holdStartRef.current = null;
-        holdRafRef.current = null;
-        activePointerIdRef.current = null;
         void executeDelete();
       } else {
         holdRafRef.current = requestAnimationFrame(tick);
@@ -114,15 +102,7 @@ export default function ParentStoryDetailPage({
     holdRafRef.current = requestAnimationFrame(tick);
   };
 
-  const cancelHold = (e?: React.PointerEvent<HTMLButtonElement>) => {
-    if (
-      e &&
-      activePointerIdRef.current !== null &&
-      e.pointerId !== activePointerIdRef.current
-    ) {
-      return;
-    }
-    activePointerIdRef.current = null;
+  const cancelHold = () => {
     holdStartRef.current = null;
     if (holdRafRef.current) {
       cancelAnimationFrame(holdRafRef.current);
@@ -136,6 +116,17 @@ export default function ParentStoryDetailPage({
     month: "long",
     year: "numeric",
   });
+
+  const modalFailedCount = selectedChapter
+    ? Math.max(
+        0,
+        selectedChapter.huntAttempts - (selectedChapter.huntPassed ? 1 : 0)
+      )
+    : 0;
+  const modalFailedPhotos = (selectedChapter?.failedFindingImageUrls ?? []).slice(
+    0,
+    5
+  );
 
   return (
     <div className="space-y-7">
@@ -207,21 +198,23 @@ export default function ParentStoryDetailPage({
       {/* Chapters Storybook Card */}
       <section className="divide-y-2 divide-[#e9dcb8] rounded-[20px] border-4 border-[#3a2316] bg-white shadow-[0_6px_0_#3a2316]">
         {(story.chapters ?? []).map((ch, idx) => {
-          const clueWordSet = new Set(
-            ch.clueHighlight
-              .trim()
-              .split(/\s+/)
-              .map(normalizeWord)
-              .filter(Boolean)
-          );
+          const clueNorm = normalizeWord(ch.clueHighlight);
           const stageLabel =
             CHAPTER_STAGES[ch.chapterNumber] ?? `Bab ${ch.chapterNumber}`;
           const tiltClass = idx % 2 === 0 ? "-rotate-1" : "rotate-1";
+          const failedCount = Math.max(
+            0,
+            ch.huntAttempts - (ch.huntPassed ? 1 : 0)
+          );
+          const failedPhotos = (ch.failedFindingImageUrls ?? []).slice(0, 5);
+          // Stack up to 4 background cards behind the top photo (total max 5 stacked)
+          const extraStackCount = Math.min(4, failedCount);
+          const hasAnyPhoto = Boolean(ch.findingImageUrl) || failedCount > 0;
 
           return (
             <article
               key={ch.id}
-              className="grid gap-6 p-6 md:grid-cols-[1fr_210px] md:items-center md:p-7"
+              className="grid gap-6 p-6 md:grid-cols-[1fr_220px] md:items-center md:p-7"
             >
               <div className="space-y-3">
                 <div className="flex items-center gap-3">
@@ -236,7 +229,7 @@ export default function ParentStoryDetailPage({
                 {ch.readWordResults.length > 0 ? (
                   <p className="flex flex-wrap gap-x-1.5 gap-y-1.5 font-kid text-[18px] leading-[1.6] text-[#23641a]">
                     {ch.readWordResults.map((w, i) => {
-                      const isClue = clueWordSet.has(w.normalized);
+                      const isClue = w.normalized === clueNorm;
                       if (isClue) {
                         return (
                           <span
@@ -267,32 +260,177 @@ export default function ParentStoryDetailPage({
                 )}
               </div>
 
-              {/* Finding Photo Polaroid */}
-              <div
-                className={`rounded-[10px] border-[3px] border-[#3a2316] bg-[#fff7e3] p-2.5 shadow-[0_4px_0_#3a2316] ${tiltClass}`}
-              >
-                <div className="flex h-[128px] w-full items-center justify-center overflow-hidden rounded-[4px] border-2 border-[#3a2316] bg-[#ddf0ea]">
-                  {ch.findingImageUrl ? (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img
-                      src={ch.findingImageUrl}
-                      alt={ch.targetObjectName}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <span className="px-3 text-center font-kid text-xs font-bold text-[#6b5138]">
-                      {ch.huntPassed ? "Valid (tanpa foto)" : "Belum ditemukan"}
-                    </span>
-                  )}
-                </div>
-                <p className="mt-2 text-center font-kid text-[15px] font-bold capitalize text-[#3a2316]">
-                  {ch.targetObjectName}
-                </p>
+              {/* Stacked Finding Photo Polaroids (click to open 3c modal) */}
+              <div className="relative mx-auto w-[196px] py-2">
+                {Array.from({ length: extraStackCount }, (_, layerIdx) => {
+                  const previewUrl = failedPhotos[layerIdx];
+                  const offsetClass =
+                    STACK_OFFSETS[layerIdx % STACK_OFFSETS.length];
+                  return (
+                    <div
+                      key={layerIdx}
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute inset-x-0 top-2 rounded-[10px] border-[3px] border-[#3a2316] bg-[#f2ddb0] p-2.5 shadow-[0_3px_0_#3a2316] ${offsetClass}`}
+                    >
+                      <div className="h-[124px] w-full overflow-hidden rounded-[4px] border-2 border-[#3a2316] bg-[#ffe0c2]">
+                        {previewUrl && (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            src={previewUrl}
+                            alt=""
+                            className="h-full w-full object-cover opacity-80"
+                          />
+                        )}
+                      </div>
+                      <div className="mt-2 h-5" />
+                    </div>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={() => hasAnyPhoto && setSelectedChapter(ch)}
+                  disabled={!hasAnyPhoto}
+                  aria-label={`Lihat foto temuan Bab ${ch.chapterNumber}`}
+                  className={`relative z-10 w-full rounded-[10px] border-[3px] border-[#3a2316] bg-[#fff7e3] p-2.5 text-left shadow-[0_4px_0_#3a2316] transition-transform ${
+                    hasAnyPhoto
+                      ? "cursor-pointer hover:-translate-y-0.5 active:translate-y-[2px]"
+                      : "cursor-default"
+                  } ${tiltClass}`}
+                >
+                  <div className="flex h-[124px] w-full items-center justify-center overflow-hidden rounded-[4px] border-2 border-[#3a2316] bg-[#ddf0ea]">
+                    {ch.findingImageUrl ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={ch.findingImageUrl}
+                        alt={ch.targetObjectName}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : failedPhotos[0] ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={failedPhotos[0]}
+                        alt={`Percobaan ${ch.targetObjectName}`}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <span className="px-3 text-center font-kid text-xs font-bold text-[#6b5138]">
+                        {ch.huntPassed
+                          ? "Valid (tanpa foto)"
+                          : "Belum ditemukan"}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-2 text-center font-kid text-[15px] font-bold capitalize text-[#3a2316]">
+                    {ch.targetObjectName}
+                  </p>
+                </button>
               </div>
             </article>
           );
         })}
       </section>
+
+      {/* 3c. Modal Foto Temuan Dibuka */}
+      {selectedChapter && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="foto-temuan-title"
+          onClick={() => setSelectedChapter(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#3a2316]/75 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-h-[90dvh] w-full max-w-[680px] overflow-y-auto rounded-[20px] border-4 border-[#3a2316] bg-[#fff7e3] p-6 shadow-[0_8px_0_#3a2316] sm:p-7"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2
+                  id="foto-temuan-title"
+                  className="font-display text-[26px] leading-tight text-[#3a2316]"
+                >
+                  Foto Temuan Bab {selectedChapter.chapterNumber}:{" "}
+                  <span className="capitalize">
+                    {selectedChapter.targetObjectName}
+                  </span>
+                </h2>
+                <p className="mt-1 font-kid text-[16px] font-bold text-[#97380b]">
+                  Total percobaan gagal: {modalFailedCount} kali
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSelectedChapter(null)}
+                aria-label="Tutup"
+                className="flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-[12px] border-[3px] border-[#3a2316] bg-[#fff7e3] pb-0.5 text-[#3a2316] shadow-[0_3px_0_#3a2316,inset_0_-4px_0_0_#e3cb96]"
+              >
+                <X className="h-5 w-5 stroke-[2.5]" />
+              </button>
+            </div>
+
+            {/* Correct Photo */}
+            <div className="mt-5">
+              <div className="mb-2 inline-flex items-center gap-1.5 rounded-[8px] border-2 border-[#23641a] bg-[#ddf3c8] px-3 py-0.5 font-kid text-[14px] font-bold text-[#23641a]">
+                <Check className="h-4 w-4 stroke-[3]" />
+                <span>Foto Benar</span>
+              </div>
+
+              <div className="flex h-[240px] w-full items-center justify-center overflow-hidden rounded-[14px] border-[3px] border-[#3a2316] bg-[#ddf0ea]">
+                {selectedChapter.findingImageUrl ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={selectedChapter.findingImageUrl}
+                    alt={selectedChapter.targetObjectName}
+                    className="h-full w-full object-contain"
+                  />
+                ) : (
+                  <span className="font-kid text-[16px] font-bold text-[#6b5138]">
+                    Belum ada foto yang cocok.
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Up to 5 Most Recent Failed Photos */}
+            <div className="mt-6">
+              <h3 className="font-display text-[20px] text-[#3a2316]">
+                Foto Percobaan Salah ({modalFailedPhotos.length} terbaru)
+              </h3>
+
+              {modalFailedPhotos.length > 0 ? (
+                <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {modalFailedPhotos.map((url, i) => (
+                    <div
+                      key={i}
+                      className="rounded-[10px] border-[3px] border-[#3a2316] bg-white p-2 shadow-[0_3px_0_#3a2316]"
+                    >
+                      <div className="h-[110px] w-full overflow-hidden rounded-[6px] border-2 border-[#c75f1b] bg-[#ffe0c2]">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={url}
+                          alt={`Percobaan gagal ${i + 1}`}
+                          className="h-full w-full object-cover"
+                        />
+                      </div>
+                      <p className="mt-1.5 text-center font-kid text-[13px] font-bold text-[#97380b]">
+                        Salah #{i + 1}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-2 rounded-[12px] border-2 border-dashed border-[#a98f62] bg-white/70 px-4 py-3 font-kid text-[15px] text-[#6b5138]">
+                  {modalFailedCount === 0
+                    ? "Langsung ketemu tanpa foto gagal!"
+                    : "Foto gagal tidak tersimpan karena pengaturan 'Simpan Foto Gagal' dimatikan."}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 3b. Konfirmasi hapus cerita modal */}
       {confirmOpen && (
@@ -333,11 +471,6 @@ export default function ParentStoryDetailPage({
               Teks cerita, hasil baca, dan {story.totalChapters} foto temuan
               akan hilang. Ini tidak bisa dibatalkan.
             </p>
-            {deleteError && (
-              <p className="mt-2 font-kid text-[15px] font-bold text-[#a62819]">
-                {deleteError}
-              </p>
-            )}
 
             {/* Hold 3 Seconds Button */}
             <div className="mt-5 space-y-3">
@@ -346,11 +479,9 @@ export default function ParentStoryDetailPage({
                 disabled={deleting}
                 onPointerDown={startHold}
                 onPointerUp={cancelHold}
+                onPointerLeave={cancelHold}
                 onPointerCancel={cancelHold}
-                onLostPointerCapture={cancelHold}
-                onContextMenu={(e) => e.preventDefault()}
-                style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none" }}
-                className="relative flex h-[56px] w-full touch-none select-none items-center justify-center overflow-hidden rounded-[14px] border-[3px] border-[#3a2316] bg-[#c93a28] pb-0.5 font-display text-[20px] text-white shadow-[0_4px_0_#3a2316,inset_0_-5px_0_0_#8f2418]"
+                className="relative flex h-[56px] w-full select-none items-center justify-center overflow-hidden rounded-[14px] border-[3px] border-[#3a2316] bg-[#c93a28] pb-0.5 font-display text-[20px] text-white shadow-[0_4px_0_#3a2316,inset_0_-5px_0_0_#8f2418]"
               >
                 <span
                   aria-hidden="true"

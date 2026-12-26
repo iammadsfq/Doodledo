@@ -60,6 +60,7 @@ export interface StoryChapter {
   huntAttempts: number;
   huntPassed: boolean;
   findingImageUrl: string | null;
+  failedFindingImageUrls?: string[];
   completedAt: string | null;
 }
 

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { LogOut, User } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, LogOut, User } from "lucide-react";
 import { ParentalGateModal } from "@/components/shared/ParentalGateModal";
 import { SoundToggleButton } from "@/components/play/PlaySoundController";
 import type { ChildProfile, Story } from "@/types/doodledo";
@@ -20,6 +20,7 @@ export default function PlayHomePage() {
   const [error, setError] = useState<string | null>(null);
   const [parentGateOpen, setParentGateOpen] = useState(false);
   const [loggingOutChild, setLoggingOutChild] = useState(false);
+  const [storyPage, setStoryPage] = useState(1);
 
   const fetchSessionData = useCallback(async () => {
     try {
@@ -340,10 +341,17 @@ export default function PlayHomePage() {
     );
   }
 
-  // 2. Beranda Anak & 2b. Belum ada cerita
-  const featuredStory = stories[0] ?? null;
-  const otherStories = stories.slice(1);
-  const avatarImage = featuredStory?.characterImageUrl ?? null;
+  // 2. Beranda Anak & 2b. Belum ada cerita & 2c. Paging & 2d. Cerita selesai
+  const PAGE_SIZE = 3;
+  const totalStoryPages = Math.max(1, Math.ceil(stories.length / PAGE_SIZE));
+  const safeStoryPage = Math.min(storyPage, totalStoryPages);
+  const pageStories = stories.slice(
+    (safeStoryPage - 1) * PAGE_SIZE,
+    safeStoryPage * PAGE_SIZE
+  );
+  const featuredStory = pageStories[0] ?? null;
+  const otherStories = pageStories.slice(1);
+  const avatarImage = (stories[0] ?? featuredStory)?.characterImageUrl ?? null;
 
   return (
     <div className="relative flex flex-1 flex-col">
@@ -467,65 +475,124 @@ export default function PlayHomePage() {
 
             {/* Dark Wood Ceritaku Shelf */}
             <section className="flex flex-1 flex-col rounded-[20px] border-4 border-[#3a2316] bg-[#6b3d22] p-[14px]">
-              <h2 className="font-display text-[25px] leading-none text-[#ffc83d]">
-                Ceritaku
-              </h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-[25px] leading-none text-[#ffc83d]">
+                  Ceritaku
+                </h2>
+
+                {totalStoryPages > 1 && (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={safeStoryPage <= 1}
+                      onClick={() => setStoryPage((p) => Math.max(1, p - 1))}
+                      aria-label="Halaman cerita sebelumnya"
+                      className="flex h-8 w-8 items-center justify-center rounded-[10px] border-[3px] border-[#3a2316] bg-[#fff7e3] text-[#3a2316] shadow-[0_3px_0_#3a2316] disabled:opacity-40"
+                    >
+                      <ChevronLeft className="h-4 w-4 stroke-[3]" />
+                    </button>
+                    <span className="min-w-[44px] text-center font-display text-[15px] text-[#fff7e3]">
+                      {safeStoryPage} / {totalStoryPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={safeStoryPage >= totalStoryPages}
+                      onClick={() =>
+                        setStoryPage((p) => Math.min(totalStoryPages, p + 1))
+                      }
+                      aria-label="Halaman cerita berikutnya"
+                      className="flex h-8 w-8 items-center justify-center rounded-[10px] border-[3px] border-[#3a2316] bg-[#fff7e3] text-[#3a2316] shadow-[0_3px_0_#3a2316] disabled:opacity-40"
+                    >
+                      <ChevronRight className="h-4 w-4 stroke-[3]" />
+                    </button>
+                  </div>
+                )}
+              </div>
 
               {/* Featured Story Card */}
-              {featuredStory && (
-                <Link
-                  href={`/play/story/${featuredStory.id}`}
-                  className="mt-3 flex min-h-[163px] items-center justify-between gap-3 rounded-[16px] border-4 border-[#3a2316] bg-[#a8663a] p-3 shadow-[0_6px_0_#3a2316] transition-transform active:translate-y-[2px]"
-                >
-                  <div className="flex min-w-0 flex-1 flex-col justify-between self-stretch py-0.5">
-                    <span className="inline-flex w-fit items-center rounded-[8px] border-[3px] border-[#3a2316] bg-[#ffc83d] px-2.5 py-0.5 font-display text-[18px] leading-none text-[#3a2316]">
-                      Bab{" "}
-                      {Math.min(
-                        featuredStory.completedChapters + 1,
-                        featuredStory.totalChapters
-                      )}
-                    </span>
+              {featuredStory && (() => {
+                const isFeaturedDone =
+                  featuredStory.status === "completed" ||
+                  featuredStory.completedChapters >= featuredStory.totalChapters;
+                return (
+                  <Link
+                    href={`/play/story/${featuredStory.id}`}
+                    className="mt-3 flex min-h-[163px] items-center justify-between gap-3 rounded-[16px] border-4 border-[#3a2316] bg-[#a8663a] p-3 shadow-[0_6px_0_#3a2316] transition-transform active:translate-y-[2px]"
+                  >
+                    <div className="flex min-w-0 flex-1 flex-col justify-between self-stretch py-0.5">
+                      <span
+                        className={`inline-flex w-fit items-center gap-1 rounded-[8px] border-[3px] border-[#3a2316] px-2.5 py-0.5 font-display text-[18px] leading-none text-[#3a2316] ${
+                          isFeaturedDone ? "bg-[#74c947]" : "bg-[#ffc83d]"
+                        }`}
+                      >
+                        {isFeaturedDone ? (
+                          <>
+                            <Check className="h-4 w-4 stroke-[3]" />
+                            <span>Selesai</span>
+                          </>
+                        ) : (
+                          <>
+                            Bab{" "}
+                            {Math.min(
+                              featuredStory.completedChapters + 1,
+                              featuredStory.totalChapters
+                            )}
+                          </>
+                        )}
+                      </span>
 
-                    <h3 className="mt-2 line-clamp-3 font-display text-[21px] leading-[1.15] text-[#fff7e3]">
-                      {featuredStory.title}
-                    </h3>
+                      <h3 className="mt-2 line-clamp-3 font-display text-[21px] leading-[1.15] text-[#fff7e3]">
+                        {featuredStory.title}
+                      </h3>
 
-                    <div className="mt-2.5 flex items-center gap-[5px]">
-                      {Array.from(
-                        { length: Math.max(featuredStory.totalChapters, 5) },
-                        (_, idx) => (
-                          <span
-                            key={idx}
-                            className={`h-4 w-4 rounded-full border-[3px] border-[#3a2316] ${
-                              idx < featuredStory.completedChapters
-                                ? "bg-[#74c947]"
-                                : "bg-[#fff7e3]"
-                            }`}
-                          />
-                        )
+                      <div className="mt-2.5 flex items-center gap-[5px]">
+                        {Array.from(
+                          { length: Math.max(featuredStory.totalChapters, 5) },
+                          (_, idx) => (
+                            <span
+                              key={idx}
+                              className={`h-4 w-4 rounded-full border-[3px] border-[#3a2316] ${
+                                idx < featuredStory.completedChapters
+                                  ? "bg-[#74c947]"
+                                  : "bg-[#fff7e3]"
+                              }`}
+                            />
+                          )
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Polaroid Character Frame */}
+                    <div className="relative shrink-0 rotate-3">
+                      <div className="flex h-[122px] w-[118px] items-center justify-center rounded-[4px] border-[7px] border-[#fff7e3] bg-[#2e4a7d] shadow-[0_0_0_4px_#3a2316]">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={featuredStory.characterImageUrl}
+                          alt={featuredStory.characterName}
+                          className="h-[92px] w-[92px] object-contain"
+                        />
+                      </div>
+                      {isFeaturedDone && (
+                        <span
+                          aria-label="Cerita selesai"
+                          className="absolute -right-2 -top-2 flex h-8 w-8 items-center justify-center rounded-full border-[3px] border-[#3a2316] bg-[#74c947] text-[#3a2316] shadow-[0_2px_0_#3a2316]"
+                        >
+                          <Check className="h-4 w-4 stroke-[3.5]" />
+                        </span>
                       )}
                     </div>
-                  </div>
-
-                  {/* Polaroid Character Frame */}
-                  <div className="shrink-0 rotate-3">
-                    <div className="flex h-[122px] w-[118px] items-center justify-center rounded-[4px] border-[7px] border-[#fff7e3] bg-[#2e4a7d] shadow-[0_0_0_4px_#3a2316]">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={featuredStory.characterImageUrl}
-                        alt={featuredStory.characterName}
-                        className="h-[92px] w-[92px] object-contain"
-                      />
-                    </div>
-                  </div>
-                </Link>
-              )}
+                  </Link>
+                );
+              })()}
 
               {/* Other Stories Grid */}
               {otherStories.length > 0 && (
                 <div className="mt-5 grid grid-cols-2 gap-3.5 pb-1">
                   {otherStories.map((story, idx) => {
                     const isEven = idx % 2 === 0;
+                    const isDone =
+                      story.status === "completed" ||
+                      story.completedChapters >= story.totalChapters;
                     return (
                       <Link
                         key={story.id}
@@ -538,6 +605,14 @@ export default function PlayHomePage() {
                           aria-hidden="true"
                           className="absolute -top-3 left-1/2 h-6 w-6 -translate-x-1/2 rounded-full border-4 border-[#3a2316] bg-[#c93a28]"
                         />
+                        {isDone && (
+                          <span
+                            aria-label="Cerita selesai"
+                            className="absolute -right-2 -top-2 z-10 flex h-8 w-8 items-center justify-center rounded-full border-[3px] border-[#3a2316] bg-[#74c947] text-[#3a2316] shadow-[0_2px_0_#3a2316]"
+                          >
+                            <Check className="h-4 w-4 stroke-[3.5]" />
+                          </span>
+                        )}
                         <div
                           className={`flex h-[114px] w-full items-center justify-center rounded-[4px] border-[3px] border-[#3a2316] ${
                             isEven ? "bg-[#8fd3c8]" : "bg-[#2e4a7d]"

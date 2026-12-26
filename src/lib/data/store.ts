@@ -291,7 +291,7 @@ function dataUrlToBuffer(dataUrl: string): { buffer: Buffer; mime: string; ext: 
 async function uploadMediaIfSupabase(
   parentId: string,
   childId: number,
-  folder: "characters" | "findings",
+  folder: "characters" | "findings" | "failed-findings",
   fileKey: string,
   dataUrl: string,
 ): Promise<string> {
@@ -325,6 +325,29 @@ async function resolveMediaUrl(storagePath: string | null): Promise<string | nul
     .from("doodledo-media")
     .createSignedUrl(storagePath, 60 * 60);
   return data?.signedUrl ?? null;
+}
+
+async function listFailedFindingUrls(
+  parentId: string,
+  childId: number,
+  chapterId: number,
+): Promise<string[]> {
+  const admin = createSupabaseAdminClient();
+  if (!admin) return [];
+  const prefix = `${parentId}/${childId}/failed-findings`;
+  const { data: files } = await admin.storage.from("doodledo-media").list(prefix, {
+    limit: 20,
+    search: `ch-${chapterId}-`,
+  });
+  if (!files || files.length === 0) return [];
+  const matching = files
+    .filter((f) => f.name.startsWith(`ch-${chapterId}-`))
+    .sort((a, b) => b.name.localeCompare(a.name))
+    .slice(0, 5);
+  const urls = await Promise.all(
+    matching.map((f) => resolveMediaUrl(`${prefix}/${f.name}`)),
+  );
+  return urls.filter((u): u is string => Boolean(u));
 }
 
 // ============================================================
@@ -414,25 +437,40 @@ export async function getOrInitParentWorkspace(parentId: string): Promise<{
           .order("miss_count", { ascending: false }),
       ]);
 
+    const storyChildMap = new Map<number, number>(
+      (storyRows ?? []).map((st) => [st.id, st.child_id]),
+    );
+
     const chapters: StoryChapter[] = await Promise.all(
-      (chapterRows ?? []).map(async (c) => ({
-        id: c.id,
-        parentId: c.parent_id,
-        storyId: c.story_id,
-        chapterNumber: c.chapter_number,
-        storyText: c.story_text,
-        clueHighlight: c.clue_highlight,
-        targetObjectName: c.target_object_name,
-        hints: (c.hints as string[]) ?? [],
-        status: c.status,
-        readAccuracy: c.read_accuracy !== null ? Number(c.read_accuracy) : null,
-        readWordResults: (c.read_word_results as WordEvalResult[]) ?? [],
-        readAttempts: c.read_attempts,
-        huntAttempts: c.hunt_attempts,
-        huntPassed: c.hunt_passed,
-        findingImageUrl: await resolveMediaUrl(c.finding_image_path),
-        completedAt: c.completed_at,
-      })),
+      (chapterRows ?? []).map(async (c) => {
+        const failedCount = Math.max(
+          0,
+          (c.hunt_attempts ?? 0) - (c.hunt_passed ? 1 : 0),
+        );
+        const childIdForStory = storyChildMap.get(c.story_id);
+        return {
+          id: c.id,
+          parentId: c.parent_id,
+          storyId: c.story_id,
+          chapterNumber: c.chapter_number,
+          storyText: c.story_text,
+          clueHighlight: c.clue_highlight,
+          targetObjectName: c.target_object_name,
+          hints: (c.hints as string[]) ?? [],
+          status: c.status,
+          readAccuracy: c.read_accuracy !== null ? Number(c.read_accuracy) : null,
+          readWordResults: (c.read_word_results as WordEvalResult[]) ?? [],
+          readAttempts: c.read_attempts,
+          huntAttempts: c.hunt_attempts,
+          huntPassed: c.hunt_passed,
+          findingImageUrl: await resolveMediaUrl(c.finding_image_path),
+          failedFindingImageUrls:
+            failedCount > 0 && childIdForStory !== undefined
+              ? await listFailedFindingUrls(c.parent_id, childIdForStory, c.id)
+              : [],
+          completedAt: c.completed_at,
+        };
+      }),
     );
 
     const stories: Story[] = await Promise.all(
@@ -872,24 +910,34 @@ export async function getStoryWithChapters(
       .order("chapter_number", { ascending: true });
 
     const chapters: StoryChapter[] = await Promise.all(
-      (chapterRows ?? []).map(async (c) => ({
-        id: c.id,
-        parentId: c.parent_id,
-        storyId: c.story_id,
-        chapterNumber: c.chapter_number,
-        storyText: c.story_text,
-        clueHighlight: c.clue_highlight,
-        targetObjectName: c.target_object_name,
-        hints: (c.hints as string[]) ?? [],
-        status: c.status,
-        readAccuracy: c.read_accuracy !== null ? Number(c.read_accuracy) : null,
-        readWordResults: (c.read_word_results as WordEvalResult[]) ?? [],
-        readAttempts: c.read_attempts,
-        huntAttempts: c.hunt_attempts,
-        huntPassed: c.hunt_passed,
-        findingImageUrl: await resolveMediaUrl(c.finding_image_path),
-        completedAt: c.completed_at,
-      })),
+      (chapterRows ?? []).map(async (c) => {
+        const failedCount = Math.max(
+          0,
+          (c.hunt_attempts ?? 0) - (c.hunt_passed ? 1 : 0),
+        );
+        return {
+          id: c.id,
+          parentId: c.parent_id,
+          storyId: c.story_id,
+          chapterNumber: c.chapter_number,
+          storyText: c.story_text,
+          clueHighlight: c.clue_highlight,
+          targetObjectName: c.target_object_name,
+          hints: (c.hints as string[]) ?? [],
+          status: c.status,
+          readAccuracy: c.read_accuracy !== null ? Number(c.read_accuracy) : null,
+          readWordResults: (c.read_word_results as WordEvalResult[]) ?? [],
+          readAttempts: c.read_attempts,
+          huntAttempts: c.hunt_attempts,
+          huntPassed: c.hunt_passed,
+          findingImageUrl: await resolveMediaUrl(c.finding_image_path),
+          failedFindingImageUrls:
+            failedCount > 0
+              ? await listFailedFindingUrls(c.parent_id, s.child_id, c.id)
+              : [],
+          completedAt: c.completed_at,
+        };
+      }),
     );
 
     return {
@@ -1142,10 +1190,10 @@ export async function recordChapterHunt(input: {
   parentId: string;
   passed: boolean;
   findingImageDataUrl?: string;
+  failedImageDataUrl?: string;
 }): Promise<{ chapter: StoryChapter; nextChapterId: number | null; storyCompleted: boolean }> {
   const now = new Date().toISOString();
 
-  // Privacy Option A: failed attempts never persist raw photos
   let storedFindingPath: string | null = null;
   if (input.passed && input.findingImageDataUrl) {
     storedFindingPath = await uploadMediaIfSupabase(
@@ -1154,6 +1202,17 @@ export async function recordChapterHunt(input: {
       "findings",
       `finding-ch-${input.chapterId}-${Date.now()}`,
       input.findingImageDataUrl,
+    );
+  }
+
+  let storedFailedPath: string | null = null;
+  if (!input.passed && input.failedImageDataUrl) {
+    storedFailedPath = await uploadMediaIfSupabase(
+      input.parentId,
+      input.childId,
+      "failed-findings",
+      `ch-${input.chapterId}-${Date.now()}`,
+      input.failedImageDataUrl,
     );
   }
 
@@ -1269,6 +1328,14 @@ export async function recordChapterHunt(input: {
     chapter.status = "completed";
     chapter.completedAt = now;
     if (storedFindingPath) chapter.findingImageUrl = storedFindingPath;
+  } else if (storedFailedPath) {
+    chapter.failedFindingImageUrls = [
+      storedFailedPath,
+      ...(chapter.failedFindingImageUrls ?? []),
+    ].slice(0, 5);
+  }
+
+  if (input.passed) {
 
     const storyChapters = db.chapters
       .filter((c) => c.storyId === chapter.storyId)
@@ -1379,6 +1446,43 @@ export async function markPracticeWordMastered(
   word.lastPracticedAt = now;
   persistLocalDb(db);
   return word;
+}
+
+export async function getParentSettings(
+  parentId: string,
+): Promise<ParentSettings> {
+  if (isSupabaseAdminConfigured()) {
+    const admin = createSupabaseAdminClient()!;
+    const { data } = await admin
+      .from("parent_settings")
+      .select("*")
+      .eq("parent_id", parentId)
+      .maybeSingle();
+    if (data) {
+      return {
+        parentId: data.parent_id,
+        stripGpsMetadata: Boolean(data.strip_gps_metadata),
+        deleteRawPhotos: Boolean(data.delete_raw_photos),
+        updatedAt: data.updated_at,
+      };
+    }
+    return {
+      parentId,
+      stripGpsMetadata: true,
+      deleteRawPhotos: true,
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  const db = loadLocalDb();
+  return (
+    db.parentSettings[parentId] ?? {
+      parentId,
+      stripGpsMetadata: true,
+      deleteRawPhotos: true,
+      updatedAt: new Date().toISOString(),
+    }
+  );
 }
 
 export async function updatePrivacySettings(

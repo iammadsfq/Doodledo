@@ -1,13 +1,18 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useParentWorkspace } from "@/components/parent/ParentWorkspaceContext";
 
 const FRAME_COLORS = ["bg-[#2e4a7d]", "bg-[#8fd3c8]", "bg-[#9575df]"];
 const CARD_TILTS = ["-rotate-[0.7deg]", "rotate-[0.5deg]", "-rotate-[0.4deg]"];
+const STORIES_PER_PAGE = 3;
 
 export default function ParentGalleryPage() {
   const { data } = useParentWorkspace();
+  const [page, setPage] = useState(1);
+
   if (!data) return null;
 
   const { stories, children } = data;
@@ -19,11 +24,46 @@ export default function ParentGalleryPage() {
     0
   );
 
+  const totalPages = Math.max(1, Math.ceil(stories.length / STORIES_PER_PAGE));
+  const safePage = Math.min(page, totalPages);
+  const visibleStories = stories.slice(
+    (safePage - 1) * STORIES_PER_PAGE,
+    safePage * STORIES_PER_PAGE
+  );
+
   return (
     <div className="space-y-7">
-      <h1 className="font-display text-[36px] leading-none text-[#3a2316]">
-        Cerita {childName}
-      </h1>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="font-display text-[36px] leading-none text-[#3a2316]">
+          Cerita {childName}
+        </h1>
+
+        {stories.length > STORIES_PER_PAGE && (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={safePage <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              aria-label="Halaman sebelumnya"
+              className="flex h-[42px] w-[42px] items-center justify-center rounded-[12px] border-[3px] border-[#3a2316] bg-[#fff7e3] pb-0.5 text-[#3a2316] shadow-[0_3px_0_#3a2316,inset_0_-4px_0_0_#e3cb96] transition-transform active:translate-y-[2px] disabled:opacity-40"
+            >
+              <ChevronLeft className="h-5 w-5 stroke-[2.5]" />
+            </button>
+            <span className="rounded-[12px] border-[3px] border-[#3a2316] bg-[#fff7e3] px-3.5 py-1.5 font-kid text-[15px] font-bold text-[#3a2316]">
+              Halaman {safePage} dari {totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={safePage >= totalPages}
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              aria-label="Halaman berikutnya"
+              className="flex h-[42px] w-[42px] items-center justify-center rounded-[12px] border-[3px] border-[#3a2316] bg-[#fff7e3] pb-0.5 text-[#3a2316] shadow-[0_3px_0_#3a2316,inset_0_-4px_0_0_#e3cb96] transition-transform active:translate-y-[2px] disabled:opacity-40"
+            >
+              <ChevronRight className="h-5 w-5 stroke-[2.5]" />
+            </button>
+          </div>
+        )}
+      </div>
 
       {/* 2b. Belum ada cerita */}
       {stories.length === 0 ? (
@@ -121,9 +161,10 @@ export default function ParentGalleryPage() {
 
           {/* Polaroid Story Cards Grid */}
           <section className="grid gap-6 pt-2 sm:grid-cols-2 lg:grid-cols-3">
-            {stories.map((story, idx) => {
-              const frameBg = FRAME_COLORS[idx % FRAME_COLORS.length];
-              const tiltClass = CARD_TILTS[idx % CARD_TILTS.length];
+            {visibleStories.map((story, idx) => {
+              const globalIdx = (safePage - 1) * STORIES_PER_PAGE + idx;
+              const frameBg = FRAME_COLORS[globalIdx % FRAME_COLORS.length];
+              const tiltClass = CARD_TILTS[globalIdx % CARD_TILTS.length];
               const totalDots = Math.max(story.totalChapters, 5);
 
               return (

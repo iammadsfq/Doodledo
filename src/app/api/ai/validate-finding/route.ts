@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireActiveChild } from "@/lib/auth/require-child";
-import { getStoryWithChapters, recordChapterHunt } from "@/lib/data/store";
+import {
+  getParentSettings,
+  getStoryWithChapters,
+  recordChapterHunt,
+} from "@/lib/data/store";
 import { validateTreasureHuntPhoto } from "@/lib/ai/gemini";
 import { isGeminiConfigured } from "@/lib/supabase/env";
 
@@ -49,13 +53,17 @@ export async function POST(request: Request) {
       });
     }
 
+    const settings = await getParentSettings(child.parentId);
     const recorded = await recordChapterHunt({
       chapterId: chapter.id,
       childId: child.id,
       parentId: child.parentId,
       passed: validation.matched,
-      // Privacy Option A: only validated finding photo is stored
       findingImageDataUrl: validation.matched ? input.imageDataUrl : undefined,
+      failedImageDataUrl:
+        !validation.matched && !settings.deleteRawPhotos
+          ? input.imageDataUrl
+          : undefined,
     });
 
     return NextResponse.json({

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { ChevronLeft } from "lucide-react";
 
 export default function ParentLoginPage() {
   const router = useRouter();
@@ -56,6 +57,17 @@ export default function ParentLoginPage() {
 
   return (
     <div className="relative flex min-h-dvh flex-col justify-between overflow-hidden bg-[#8fd3c8] font-kid text-[#3a2316]">
+      {/* Top-Left Back to Role Picker */}
+      <div className="relative z-20 mx-auto w-full max-w-[1280px] px-6 pt-5">
+        <Link
+          href="/"
+          className="inline-flex h-[44px] items-center gap-1.5 rounded-[13px] border-[3px] border-[#3a2316] bg-[#fff7e3] px-3.5 pb-0.5 font-display text-[17px] text-[#3a2316] shadow-[0_3px_0_#3a2316,inset_0_-4px_0_0_#e3cb96] transition-transform active:translate-y-[2px]"
+        >
+          <ChevronLeft className="h-4 w-4 stroke-[3]" />
+          <span>Pilih Peran</span>
+        </Link>
+      </div>
+
       {/* Main 2-Column Content */}
       <main className="relative z-10 mx-auto flex w-full max-w-[1120px] flex-1 flex-col items-center justify-center gap-10 px-6 py-12 lg:flex-row lg:gap-16">
         {/* Left Brand & Sticker Showcase */}
