@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { use, useCallback, useEffect, useMemo, useState } from "react";
 import { CharacterSprite } from "@/components/play/CharacterSprite";
-import { SpeechStatusBar } from "@/components/play/SpeechStatusBar";
 import { useSpeechRecognition } from "@/components/play/useSpeechRecognition";
 import { speakIndonesian } from "@/lib/speech/tts";
 import { normalizeWord, READING_PASS_THRESHOLD } from "@/lib/speech/evaluator";
@@ -41,8 +40,6 @@ export default function StoryChapterPage({
     >
   >({});
   const [saving, setSaving] = useState(false);
-  const [showKeyboardFallback, setShowKeyboardFallback] = useState(false);
-  const [manualText, setManualText] = useState("");
   const [animState, setAnimState] = useState<CharacterAnimState>("idle");
 
   useEffect(() => {
@@ -327,44 +324,7 @@ export default function StoryChapterPage({
               );
             })}
           </div>
-
-          <div className="mt-3 flex items-center justify-between">
-            <SpeechStatusBar />
-            <button
-              type="button"
-              onClick={() => setShowKeyboardFallback((v) => !v)}
-              className="font-kid text-xs text-[#6b5138] underline"
-            >
-              {showKeyboardFallback ? "Tutup ketik" : "Ketik manual"}
-            </button>
-          </div>
         </section>
-
-        {/* Optional Keyboard Fallback for Desktop Testing without Mic */}
-        {showKeyboardFallback && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void submitTranscript(manualText);
-            }}
-            className="flex gap-2 rounded-[14px] border-[3px] border-[#3a2316] bg-[#fff7e3] p-2"
-          >
-            <input
-              type="text"
-              value={manualText}
-              onChange={(e) => setManualText(e.target.value)}
-              placeholder="Ketik teks bacaan untuk uji..."
-              className="min-w-0 flex-1 rounded-[10px] border-2 border-[#3a2316] bg-white px-2.5 py-1.5 font-kid text-sm text-[#3a2316] outline-none"
-            />
-            <button
-              type="submit"
-              disabled={!manualText.trim() || saving}
-              className="rounded-[10px] border-2 border-[#3a2316] bg-[#ffc83d] px-3 py-1.5 font-display text-sm text-[#3a2316] disabled:opacity-40"
-            >
-              Cek
-            </button>
-          </form>
-        )}
 
         {/* State Status Banner (5b Merekam / 5c Belum lolos / 5d Lolos) */}
         {isRecording && (

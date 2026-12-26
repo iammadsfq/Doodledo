@@ -6,7 +6,6 @@ import { Camera, Pencil } from "lucide-react";
 import { PlayHeader } from "@/components/play/PlayHeader";
 import { CharacterSprite } from "@/components/play/CharacterSprite";
 import { DrawingCanvas } from "@/components/play/DrawingCanvas";
-import { SpeechStatusBar } from "@/components/play/SpeechStatusBar";
 import { useSpeechRecognition } from "@/components/play/useSpeechRecognition";
 import { removePaperBackgroundAndCrop } from "@/lib/media/image-processor";
 import type { CharacterAnalysis, MotionArchetype } from "@/types/doodledo";
@@ -332,10 +331,6 @@ export default function ScanCharacterPage() {
                 {voiceName.error}
               </p>
             )}
-
-            <div className="mt-2">
-              <SpeechStatusBar />
-            </div>
 
             {/* 3 Name Suggestion Chips */}
             <div className="mt-3 grid grid-cols-3 gap-2">

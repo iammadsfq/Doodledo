@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PlayHeader } from "@/components/play/PlayHeader";
-import { SpeechStatusBar } from "@/components/play/SpeechStatusBar";
 import { useSpeechRecognition } from "@/components/play/useSpeechRecognition";
 import { speakIndonesian } from "@/lib/speech/tts";
 import { evaluateSingleWord } from "@/lib/speech/evaluator";
@@ -72,8 +71,6 @@ export default function PracticeWordsPage() {
   const [justMasteredWordId, setJustMasteredWordId] = useState<number | null>(
     null
   );
-  const [showKeyboardFallback, setShowKeyboardFallback] = useState(false);
-  const [manualInput, setManualInput] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -119,7 +116,6 @@ export default function PracticeWordsPage() {
             w.id === current.id ? { ...w, mastered: true } : w
           )
         );
-        setManualInput("");
       }
     } else {
       setFeedback("retry");
@@ -311,43 +307,6 @@ export default function PracticeWordsPage() {
                 </button>
               </div>
             </section>
-
-            {/* Speech status / subtle keyboard fallback */}
-            <div className="flex items-center justify-between px-1">
-              <SpeechStatusBar />
-              <button
-                type="button"
-                onClick={() => setShowKeyboardFallback((v) => !v)}
-                className="font-kid text-xs font-bold text-[#3a2316] underline"
-              >
-                {showKeyboardFallback ? "Tutup ketik" : "Ketik manual"}
-              </button>
-            </div>
-
-            {showKeyboardFallback && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void checkSpoken(manualInput);
-                }}
-                className="flex gap-2 rounded-[14px] border-[3px] border-[#3a2316] bg-[#fff7e3] p-2"
-              >
-                <input
-                  type="text"
-                  value={manualInput}
-                  onChange={(e) => setManualInput(e.target.value)}
-                  placeholder="Ketik kata..."
-                  className="min-w-0 flex-1 rounded-[10px] border-2 border-[#3a2316] bg-white px-2.5 py-1.5 font-kid text-sm text-[#3a2316] outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={!manualInput.trim()}
-                  className="rounded-[10px] border-2 border-[#3a2316] bg-[#ffc83d] px-3 py-1.5 font-display text-sm text-[#3a2316] disabled:opacity-40"
-                >
-                  Cek
-                </button>
-              </form>
-            )}
 
             {stt.error && (
               <p className="rounded-[12px] border-[3px] border-[#97380b] bg-[#ffe0c2] px-3 py-1.5 text-center font-kid text-sm font-bold text-[#97380b]">
