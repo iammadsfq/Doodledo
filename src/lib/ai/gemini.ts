@@ -87,7 +87,13 @@ export async function analyzeCharacterImage(
   }
 
   try {
+    if (!imageDataUrl.startsWith("data:")) {
+      throw new Error("Non-data URL character image");
+    }
     const { mimeType, data } = parseDataUrl(imageDataUrl);
+    if (mimeType.includes("svg")) {
+      throw new Error("SVG image cannot be sent as inlineData to Gemini");
+    }
     const res = await ai.models.generateContent({
       model: MODEL_NAME,
       contents: [
@@ -221,8 +227,20 @@ export async function generateDynamicStory(input: {
 
     if (input.characterImageDataUrl?.startsWith("data:")) {
       const { mimeType, data } = parseDataUrl(input.characterImageDataUrl);
-      parts.push({ inlineData: { mimeType, data } });
+      if (!mimeType.includes("svg")) {
+        parts.push({ inlineData: { mimeType, data } });
+      }
     }
+
+    const storyAngles = [
+      "misteri kecil di sekitar rumah (seperti bayangan hilang, jejak lucu, atau suara aneh)",
+      "persiapan pesta kejutan atau pertunjukan mini yang seru",
+      "misi menyelamatkan mainan atau teman kecil yang tersesat",
+      "petualangan mencari warna, cahaya, atau benda ajaib di rumah",
+      "latihan bakat unik tokoh (terbang, melompat, berlayar, atau menyanyi)",
+    ];
+    const chosenAngle =
+      storyAngles[Math.floor(Math.random() * storyAngles.length)];
 
     const traitsText = input.visualTraits?.length
       ? `Ciri visual tokoh: ${input.visualTraits.join(", ")}.`
@@ -231,25 +249,32 @@ export async function generateDynamicStory(input: {
 
     parts.push({
       text: [
-        `Buat cerita petualangan bersambung 5 bab dalam Bahasa Indonesia hangat, imajinatif, dan mudah dibaca nyaring untuk anak usia ${age} tahun.`,
+        `Buat cerita petualangan bersambung 5 bab dalam Bahasa Indonesia hangat, imajinatif, dan unik untuk anak usia ${age} tahun.`,
         `Tokoh utama: ${name}, seekor/sebuah ${type} (gaya gerak: ${input.motionArchetype}).`,
         traitsText,
         moodText,
         `Suasana waktu saat ini: ${timeOfDay}.`,
-        input.characterImageDataUrl?.startsWith("data:")
+        `Tema petualangan kali ini: ${chosenAngle}. Buat alur yang benar-benar khas untuk karakter ${name} si ${type}, BUKAN cerita generik makan sup/minum air.`,
+        input.characterImageDataUrl?.startsWith("data:") &&
+        !input.characterImageDataUrl.includes("svg")
           ? "Lihat gambar tokoh terlampir dan masukkan ciri khas visualnya (warna, bentuk tubuh, telinga/sayap/mata/ekspresi, atau sifat uniknya) secara alami ke dalam cerita!"
           : `Sesuaikan alur cerita dengan sifat unik seekor/sebuah ${type}.`,
-        "ATURAN ALUR CERPEN 5 BAB (WAJIB BERSAMBUNG SEBAB-AKIBAT, BUKAN 5 KEGIATAN TERPISAH):",
+        "ATURAN ALUR CERPEN 5 BAB (WAJIB BERSAMBUNG SEBAB-AKIBAT):",
         "- Bab 1 (Orientasi): Perkenalkan karakter beserta ciri visualnya, suasana saat ini, dan benda #1 yang memicu awal petualangan.",
         "- Bab 2 (Komplikasi): Sambung dari benda #1 tadi, muncul masalah/misteri utama yang sesuai sifat tokoh, dan tokoh butuh benda #2.",
         "- Bab 3 (Eskalasi): Tantangan makin seru sesuai gaya gerak tokoh; sebut keterkaitan bab sebelumnya dan minta anak cari benda #3.",
         "- Bab 4 (Klimaks): Puncak petualangan untuk memecahkan masalah utama dengan bantuan benda #4.",
         "- Bab 5 (Resolusi): Masalah terpecahkan dengan hangat, tokoh memuji/berterima kasih pada anak, lalu ditutup dengan benda #5.",
+        "ATURAN KALIMAT AJAKAN (WAJIB DI AKHIR SETIAP BAB):",
+        `- Akhiri SETIAP bab dengan 1 kalimat ajakan ramah anak yang spesifik ke masalah di bab itu dan menyebut target bendanya (contoh gaya: "Ayo bantu ${name} mencari lampu agar bayangannya muncul.", "Ayo cari benda berbentuk bulat di dekatmu.", "Tolong temukan benda yang mengkilap untuk ${name}.").`,
         `Panjang tiap bab: sekitar ${wordTarget}, kalimat pendek murni Bahasa Indonesia (tanpa kata bahasa Inggris, tanpa emoji, dan tanpa markdown/tanda bintang).`,
-        "Di setiap bab, sisipkan 1 benda nyata BERBEDA yang mudah difoto anak di dalam/sekitar rumah (mis. buku, lampu, sendok, gelas, bantal, sepatu, botol, sisir, tas, topi, jam, cermin, daun, bunga, pintu, jendela, pensil, mainan).",
-        "Pastikan `clueHighlight` adalah kata/frasa persis (case-insensitive) yang benar-benar tertulis di dalam `storyText`, dan `hints` berisi 2 petunjuk bertingkat (petunjuk 1 umum, petunjuk 2 lebih jelas tentang lokasi/fungsi benda).",
+        "ATURAN BENDA TARGET (WAJIB BENDA NYATA DI RUMAH, JANGAN KHAYALAN):",
+        "- Di setiap bab, sisipkan 1 benda nyata BERBEDA yang mudah difoto anak di dalam/sekitar rumah (contoh: lampu, buku, cermin, sendok, gelas, piring, bantal, selimut, boneka, bola, topi, jam, sepatu, botol, sisir, tas, kunci, pensil, kacamata, handuk — atau deskripsi fisik nyata seperti benda berbentuk bulat, benda yang mengkilap, benda yang empuk, benda berwarna biru).",
+        "- DILARANG KERAS memakai benda khayalan atau mustahil difoto anak di rumah (seperti awan ajaib, mikrofon awan, embun bintang, tongkat sihir, atau kue bulan).",
+        "- Pastikan ke-5 `targetObjectName` dari Bab 1 sampai Bab 5 semuanya BERBEDA satu sama lain.",
+        "Pastikan `clueHighlight` adalah kata/frasa persis (case-insensitive) yang benar-benar tertulis di dalam `storyText`, dan `hints` berisi 2 petunjuk bertingkat (petunjuk 1 umum tentang ciri/fungsi, petunjuk 2 lebih jelas tentang contoh benda atau lokasinya).",
         "Balas HANYA JSON valid dengan format:",
-        `{"title":"Judul kreatif tentang ${name}","chapters":[{"chapterNumber":1,"storyText":"...","clueHighlight":"kata benda persis di storyText","targetObjectName":"nama benda","hints":["petunjuk 1","petunjuk 2"]}]}`,
+        `{"title":"Judul kreatif tentang ${name}","chapters":[{"chapterNumber":1,"storyText":"...","clueHighlight":"kata/frasa benda persis di storyText","targetObjectName":"nama benda atau deskripsi target","hints":["petunjuk 1","petunjuk 2"]}]}`,
       ]
         .filter(Boolean)
         .join(" "),
@@ -258,7 +283,10 @@ export async function generateDynamicStory(input: {
     const res = await ai.models.generateContent({
       model: MODEL_NAME,
       contents: [{ role: "user", parts }],
-      config: { responseMimeType: "application/json" },
+      config: {
+        responseMimeType: "application/json",
+        temperature: 0.95,
+      },
     });
 
     const parsed = generatedStorySchema.parse(extractJson(res.text ?? "{}"));
