@@ -1,35 +1,66 @@
 # Doodledo
 
-Aplikasi web interaktif untuk membantu anak usia 5–7 tahun berlatih membaca lewat gambar karakter buatan sendiri, cerita bertahap, baca nyaring, dan misi mencari benda di sekitar rumah. Terdiri dari **Aplikasi Anak (Mobile PWA)** dan **Web Orang Tua (Dashboard)** yang saling terhubung.
+**Live Demo:** [https://doodledo-gamma.vercel.app/](https://doodledo-gamma.vercel.app/)
 
-## Fitur Utama & Tech Stack
-
-- **Framework:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Framer Motion
-- **Speech On-Device & Hybrid:** Piper TTS (`id_ID-news_tts-medium`) + Whisper (`onnx-community/whisper-base` q8 via Web Worker) dengan fallback Web Speech API
-- **Database & Realtime (Opsional):** Supabase (PostgreSQL + RLS, Auth, Private Storage, Realtime Sync)
-- **AI Vision & Story (Opsional):** Google Gemini API (`gemini-3.5-flash-lite`)
+**Doodledo** adalah aplikasi web interaktif untuk membantu anak usia 5–7 tahun berlatih membaca dan mengenal benda di sekitar rumah lewat gambar karakter buatan sendiri, cerita bersambung 5 bab yang dipersonalisasi oleh AI, baca nyaring (*speech-to-text* & *text-to-speech*), serta misi *Treasure Hunt* memfoto benda nyata. Aplikasi ini terdiri dari **Aplikasi Anak (Mobile-first PWA)** dan **Web Orang Tua (Dashboard)** yang saling terhubung secara *real-time*.
 
 ---
 
-## Prasyarat
+## Fitur Utama
+
+### Aplikasi Anak (`/play`)
+- **Login Kode 6 Digit:** Anak masuk menggunakan kode pairing dari Web Orang Tua (terdapat tombol kembali untuk berganti peran).
+- **Scan & Beri Nama Karakter (`/play/scan`):** Memfoto atau mengunggah gambar karakter buatan anak, dianalisis AI untuk mengenali jenis tokoh, warna dominan, dan ciri visualnya, lalu anak memberi nama tokohnya.
+- **Kenalan dengan Tokoh (`/play/ar/[storyId]`):** Menyapa karakter dalam mode Kamera AR maupun Latar Meja 2D interaktif dengan musik latar yang bisa dinyalakan/dimatikan.
+- **Baca Cerita 5 Bab (`/play/story/[storyId]`):** Cerita unik per karakter yang dihasilkan AI, dilengkapi fitur **Dengar Cerita** (suara natural per kalimat) dan **Baca Nyaring** (pengenalan suara berkelanjutan dengan batas diam otomatis 10 detik).
+- **Misi Cari Benda / Treasure Hunt (`/play/hunt/[storyId]/[chapterId]`):** Anak memfoto benda nyata di rumah sesuai petunjuk cerita, lalu AI memvalidasi kecocokan foto secara langsung.
+- **Latihan Kata Sulit (`/play/practice`):** Latihan mengucapkan kata yang belum dikuasai dengan pilihan kecepatan suara normal/pelan.
+
+### Web Orang Tua (`/parent`)
+- **Masuk & Daftar Orang Tua (`/parent/login`):** Autentikasi akun orang tua (disertai validasi konfirmasi kata sandi) dan opsi **Mode Demo**.
+- **Pairing Anak & Manajemen Profil (`/parent`):** Membuat kode pairing 6 digit, menyalin link anak, membuat ulang kode baru, serta mengelola profil anak.
+- **Galeri & Detail Cerita (`/parent/stories/[storyId]`):** Melihat seluruh cerita yang dibuat anak beserta foto hasil *Treasure Hunt* (termasuk foto yang sempat gagal jika diizinkan).
+- **Progres Baca (`/parent/progress`):** Memantau ringkasan bacaan, pencarian cerita, serta daftar kata yang sudah dikuasai dan masih perlu dilatih.
+- **Pengaturan Privasi (`/parent/privacy`):** Kontrol penyimpanan foto gagal (*Simpan Foto Gagal*) dan data anak.
+
+---
+
+## Arsitektur & Teknologi yang Digunakan
+
+Semua *library* dan *framework* pihak ketiga berikut digunakan sesuai lisensi masing-masing:
+
+| Komponen | Teknologi / Library | Lisensi |
+| --- | --- | --- |
+| Framework & UI | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Framer Motion, Lucide React | MIT / ISC |
+| AI Vision, Story & Validasi Foto | Google Gemini API (`@google/genai` — `gemini-3.5-flash-lite`) | Apache-2.0 |
+| Text-to-Speech (TTS) | Microsoft Edge Neural TTS (`msedge-tts` — `id-ID-GadisNeural`) + Piper ONNX fallback & Web Speech API | MIT |
+| Speech-to-Text (STT) | Web Speech API (`id-ID`) & Whisper ONNX (`@huggingface/transformers`, `onnxruntime-web`) | Apache-2.0 / MIT |
+| Audio Latar & Efek Suara | Web Audio API (`sound-engine`) dengan *auto-ducking* saat narasi | Native Browser API |
+| Database, Auth & Storage | Supabase (`@supabase/supabase-js`, `@supabase/ssr` — PostgreSQL + RLS + Private Storage) | MIT |
+| Validasi Skema | Zod | MIT |
+
+---
+
+## Prasyarat Instalasi Lokal
 
 - **Node.js** versi 20 atau lebih baru (`node -v`)
 - **npm** (`npm -v`)
-- Browser modern (Chrome / Edge / Safari) — disarankan memakai HTTPS atau `localhost` agar fitur **kamera** dan **mikrofon** dapat diakses
+- Browser modern (**Google Chrome**, **Microsoft Edge**, atau **Safari**) — gunakan `localhost` atau **HTTPS** agar izin **Kamera** dan **Mikrofon** dapat berjalan.
 
 ---
 
-## Cara Menjalankan Secara Lokal (Step-by-Step)
+## Petunjuk Instalasi & Menjalankan Secara Lokal
 
-Aplikasi bisa langsung dijalankan **dalam mode demo lokal** (tanpa `.env.local`) maupun **terhubung ke Supabase & Gemini** (dengan `.env.local`).
+Aplikasi mendukung **Mode Demo Lokal** (tanpa perlu konfigurasi `.env.local`) maupun **Mode Produksi Penuh** (terhubung ke database Supabase dan Gemini AI).
 
-### 1. Buka terminal & masuk ke folder project
+### 1. Clone Repositori & Masuk ke Folder Project
 
-```powershell
+```bash
+git clone <url-repositori-publik>
 cd Doodledo
 ```
 
-### 2. Install dependencies (cukup sekali di awal)
+### 2. Install Dependencies
 
 **Windows (PowerShell):**
 ```powershell
@@ -41,7 +72,40 @@ $env:NODE_OPTIONS="--use-system-ca"; npm install
 npm install
 ```
 
-### 3. Jalankan aplikasi (development server)
+> **Catatan Windows:** `$env:NODE_OPTIONS="--use-system-ca"` membuat Node.js menggunakan sertifikat TLS sistem Windows saat terhubung ke registry npm, Supabase, dan API eksternal.
+
+### 3. Konfigurasi Database & Environment (Untuk Mode Penuh / Supabase + Gemini)
+
+Jika hanya ingin mencoba **Mode Demo Lokal**, lewati langkah ini dan langsung lanjut ke Langkah 4.
+
+1. Salin file contoh environment:
+   - **Windows (PowerShell):**
+     ```powershell
+     Copy-Item .env.example .env.local
+     ```
+   - **macOS / Linux:**
+     ```bash
+     cp .env.example .env.local
+     ```
+
+2. Isi variabel berikut di `.env.local`:
+   ```env
+   NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<supabase-anon-atau-publishable-key>
+   SUPABASE_SERVICE_ROLE_KEY=<supabase-service-role-key>
+   GEMINI_API_KEY=<google-gemini-api-key>
+   CHILD_SESSION_SECRET=<string-acak-minimal-32-karakter>
+   ```
+
+3. **Setup Database Supabase:**
+   - Buka **SQL Editor** pada dashboard proyek Supabase Anda.
+   - Salin dan jalankan seluruh isi skrip migrasi database dari berkas:
+     ```
+     supabase/migrations/20261223000000_init_doodledo.sql
+     ```
+   - Skrip ini akan membuat tabel (`parents`, `children`, `pairing_codes`, `stories`, `story_chapters`, `reading_attempts`, `word_mastery`, `hunt_attempts`), relasi, *index*, serta aturan *Row Level Security (RLS)*.
+
+### 4. Jalankan Server Development
 
 **Windows (PowerShell):**
 ```powershell
@@ -53,107 +117,60 @@ $env:NODE_OPTIONS="--use-system-ca"; npm run dev
 npm run dev
 ```
 
-> **Kenapa ada `$env:NODE_OPTIONS="--use-system-ca"` di Windows?**
-> Agar Node.js memakai daftar sertifikat TLS sistem Windows saat mengakses `npm` dan **Supabase** (mencegah error `UNABLE_TO_VERIFY_LEAF_SIGNATURE`).
+### 5. Buka Aplikasi di Browser
 
-### 4. Buka di browser
-
-Buka **http://localhost:3000** di browser:
-- Pilih **Aplikasi Anak** (`/play`) atau **Web Orang Tua** (`/parent`).
-- Untuk menghentikan server di terminal, tekan `Ctrl + C`.
+Akses **`http://localhost:3000`** di browser:
+- Pilih **Web Orang Tua** (`/parent/login`) atau **Aplikasi Anak** (`/play`).
+- Tekan `Ctrl + C` di terminal untuk menghentikan server.
 
 ---
 
-## Cara Mencoba Alur Lengkap (Anak ↔ Orang Tua)
+## Cara Menguji Alur Lengkap (Orang Tua ↔ Anak)
 
-1. **Masuk ke Web Orang Tua**
-   - Dari `http://localhost:3000`, pilih **Web Orang Tua** (atau langsung buka `http://localhost:3000/parent/login`).
-   - Klik **Coba Mode Demo**.
-   - Di bagian atas dashboard, kamu akan melihat **Kode HP anak** (default mode demo: **`123456`**), tombol **Salin Kode**, **Salin Link Anak**, **Buat Kode Baru**, serta tombol **Profil Anak**.
+1. **Masuk ke Web Orang Tua (`/parent/login`)**
+   - Klik **Coba Mode Demo** (atau daftar/masuk dengan akun orang tua jika memakai Supabase).
+   - Pada bagian atas dashboard (`/parent`), lihat **Kode HP Anak** (pada mode demo default-nya adalah **`123456`**).
 
-2. **Masuk ke Aplikasi Anak**
-   - Buka tab baru ke `http://localhost:3000/play` (atau klik **Aplikasi Anak** dari halaman awal).
-   - Masukkan 6 digit kode dari Web Orang Tua (default: **`123456`**) lewat keypad di layar atau keyboard, lalu klik **Masuk**.
+2. **Masuk ke Aplikasi Anak (`/play`)**
+   - Buka tab baru atau kunjungi `/play` (bisa juga lewat link dari dashboard orang tua).
+   - Masukkan **6 digit kode** dari Web Orang Tua, lalu klik **Masuk**.
 
-3. **Coba Alur Bermain & Belajar**
-   - **Foto Gambar Baru (`/play/scan`):** foto gambar dari kamera, upload foto dari galeri, atau klik tombol **Contoh** untuk mencoba langsung tanpa kamera. Beri nama tokoh (suara, chip saran, atau ketik), lalu klik **Lanjut**.
-   - **Kenalan dengan Tokoh (`/play/ar/[storyId]`):** sapa tokoh di mode Kamera AR atau klik **Latar Meja 2D**, lalu klik **Mulai Cerita**.
-   - **Baca Cerita (`/play/story/[storyId]`):** ketuk kata untuk mendengar suara, klik **Dengar Cerita**, lalu klik **Baca Nyaring** (tersedia juga opsi **Ketik manual** di pojok bawah kartu cerita untuk uji coba tanpa mikrofon).
-   - **Cari & Foto Benda (`/play/hunt/[storyId]/[chapterId]`):** foto benda sesuai petunjuk, upload foto, atau pakai tombol **Contoh**.
-   - **Latihan Kata (`/play/practice`):** latih kata-kata yang masih sulit dengan tombol **Dengar Normal**, **Dengar Pelan**, dan **Ucapkan**.
+3. **Bermain & Belajar Bersama Karakter**
+   - **Scan Karakter (`/play/scan`):** Foto atau upload gambar karakter, beri nama tokoh, lalu klik **Lanjut**.
+   - **Kenalan AR (`/play/ar/[storyId]`):** Sapa karakter lewat kamera AR atau mode Latar Meja 2D, lalu klik **Mulai Cerita**.
+   - **Baca Cerita (`/play/story/[storyId]`):** Ketuk **Dengar Cerita** untuk mendengarkan narasi, lalu ketuk **Baca Nyaring** dan bacakan teksnya dengan suara.
+   - **Cari Benda (`/play/hunt/[storyId]/[chapterId]`):** Foto benda di sekitar rumah sesuai ajakan di akhir bab untuk membuka bab berikutnya.
+   - **Latihan Kata (`/play/practice`):** Latih kata yang masih sulit dengan tombol **Dengar Normal**, **Dengar Pelan**, dan **Ucapkan**.
 
-4. **Pantau di Web Orang Tua**
-   - Kembali ke tab **Web Orang Tua** (`/parent`): cerita baru, foto temuan di **Detail Cerita**, statistik & daftar kata di **Progres Baca** (`/parent/progress`), serta pengaturan **Privasi** (`/parent/privacy`) otomatis tersinkron dengan Aplikasi Anak.
-
----
-
-## Menghubungkan ke Supabase & Google Gemini (Opsional / Produksi)
-
-Jika ingin menggunakan database Supabase, Realtime Sync antar perangkat, dan AI Gemini sungguhan:
-
-### 1. Salin file environment
-
-```bash
-cp .env.example .env.local
-```
-
-(Di PowerShell Windows: `Copy-Item .env.example .env.local`)
-
-### 2. Isi variabel di `.env.local`
-
-```env
-NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<supabase-anon-or-publishable-key>
-SUPABASE_SERVICE_ROLE_KEY=<supabase-service-role-key>
-GEMINI_API_KEY=<google-gemini-api-key>
-CHILD_SESSION_SECRET=<string-acak-minimal-32-karakter>
-```
-
-### 3. Jalankan migrasi SQL di Supabase
-
-Buka **SQL Editor** di dashboard Supabase, lalu jalankan isi file:
-
-- `supabase/migrations/20261223000000_init_doodledo.sql`
-
-### 4. Restart server
-
-```bash
-npm run dev
-```
-
-Setelah `.env.local` terisi, aplikasi otomatis beralih dari mode demo lokal ke Supabase + Gemini AI.
-
----
-
-## Perintah Penting Lainnya
-
-| Perintah | Fungsi |
-| --- | --- |
-| `npm run dev` | Menjalankan server development (`http://localhost:3000`) |
-| `npm run typecheck` | Mengecek error TypeScript (`tsc --noEmit`) |
-| `npm run build` | Membangun versi produksi Next.js |
-| `npm run start` | Menjalankan hasil build produksi |
-| `npm run lint` | Menjalankan linter Next.js |
+4. **Pantau Progres di Web Orang Tua (`/parent`)**
+   - Buka kembali tab Web Orang Tua untuk melihat cerita baru, foto temuan pada **Detail Cerita**, statistik pada **Progres Baca**, serta pengaturan pada **Privasi**.
 
 ---
 
 ## Struktur Halaman Utama
 
-- `/` — Pilih Peran (**Aplikasi Anak** / **Web Orang Tua**)
-- `/play` — Masukkan Kode Orang Tua & Beranda Anak
-- `/play/scan` — Foto & Beri Nama Gambar
-- `/play/ar/[storyId]` — Kenalan dengan Tokoh (AR & Latar Meja 2D)
-- `/play/story/[storyId]` — Baca Cerita per Bab
-- `/play/hunt/[storyId]/[chapterId]` — Cari & Foto Benda
+- `/` — Halaman Pilih Peran (**Aplikasi Anak** / **Web Orang Tua**)
+- `/play` — Input Kode Pairing & Beranda Anak
+- `/play/scan` — Foto/Upload & Penamaan Karakter
+- `/play/ar/[storyId]` — Perkenalan Tokoh (AR & Latar Meja 2D)
+- `/play/story/[storyId]` — Cerita Interaktif & Baca Nyaring 5 Bab
+- `/play/hunt/[storyId]/[chapterId]` — Misi Foto Benda (*Treasure Hunt*)
 - `/play/practice` — Latihan Kata Sulit
-- `/parent/login` — Masuk / Daftar Orang Tua (+ Mode Demo)
-- `/parent` — Galeri Cerita Anak (+ Modal Profil Anak)
-- `/parent/stories/[storyId]` — Detail Cerita & Foto Temuan
-- `/parent/progress` — Progres Baca Anak
-- `/parent/privacy` — Pengaturan Privasi
+- `/parent/login` — Masuk / Daftar Orang Tua & Mode Demo
+- `/parent` — Dashboard Galeri Cerita & Manajemen Kode/Profil Anak
+- `/parent/stories/[storyId]` — Detail Cerita & Riwayat Foto Temuan
+- `/parent/progress` — Progres Membaca & Penguasaan Kata
+- `/parent/privacy` — Pengaturan Privasi Data Anak
 
-## Dokumentasi Tambahan
+---
 
-- [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md)
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- [docs/COMPETITION_GUIDE.md](docs/COMPETITION_GUIDE.md)
+## Perintah Pengembangan Lainnya
+
+| Perintah | Fungsi |
+| --- | --- |
+| `npm run dev` | Menjalankan server development (`http://localhost:3000`) |
+| `npm run build` | Membangun aplikasi untuk produksi |
+| `npm run start` | Menjalankan hasil build produksi |
+| `npm run typecheck` | Mengecek tipe TypeScript (`tsc --noEmit`) |
+| `npm run lint` | Menjalankan linter ESLint |
+| `npm run test` | Menjalankan unit test (Vitest) |
