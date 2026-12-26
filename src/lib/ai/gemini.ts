@@ -269,7 +269,10 @@ export async function generateDynamicStory(input: {
         `- Akhiri SETIAP bab dengan 1 kalimat ajakan ramah anak yang spesifik ke masalah di bab itu dan menyebut target bendanya (contoh gaya: "Ayo bantu ${name} mencari lampu agar bayangannya muncul.", "Ayo cari benda berbentuk bulat di dekatmu.", "Tolong temukan benda yang mengkilap untuk ${name}.").`,
         `Panjang tiap bab: sekitar ${wordTarget}, kalimat pendek murni Bahasa Indonesia (tanpa kata bahasa Inggris, tanpa emoji, dan tanpa markdown/tanda bintang).`,
         "ATURAN BENDA TARGET (WAJIB BENDA NYATA DI RUMAH, JANGAN KHAYALAN):",
-        "- Di setiap bab, sisipkan 1 benda nyata BERBEDA yang mudah difoto anak di dalam/sekitar rumah (contoh: lampu, buku, cermin, sendok, gelas, piring, bantal, selimut, boneka, bola, topi, jam, sepatu, botol, sisir, tas, kunci, pensil, kacamata, handuk — atau deskripsi fisik nyata seperti benda berbentuk bulat, benda yang mengkilap, benda yang empuk, benda berwarna biru).",
+        "- Campurkan antara benda spesifik DAN benda deskriptif/kategori (MINIMAL 2 bab dari 5 bab wajib memakai target deskriptif terbuka agar anak bebas memilih benda di sekitarnya).",
+        "- Contoh target spesifik: lampu, buku, cermin, sendok, gelas, bantal, topi, sepatu, tas, jam.",
+        "- Contoh target deskriptif terbuka: `benda berbentuk bulat (bola, piring, jam, tutup botol)`, `benda yang mengkilap (cermin, sendok logam, botol)`, `benda yang empuk (bantal, boneka, selimut)`, `benda berwarna biru (baju, botol, buku, mainan)`, `benda berbentuk kotak (buku, kotak tisu, kardus)`.",
+        "- Untuk target deskriptif: di dalam `storyText` dan `clueHighlight` cukup tulis frasa alaminya tanpa tanda kurung (mis. `benda berbentuk bulat`), sedangkan di `targetObjectName` boleh sertakan contoh dalam kurung (mis. `benda berbentuk bulat (bola, piring, jam, tutup botol)`).",
         "- DILARANG KERAS memakai benda khayalan atau mustahil difoto anak di rumah (seperti awan ajaib, mikrofon awan, embun bintang, tongkat sihir, atau kue bulan).",
         "- Pastikan ke-5 `targetObjectName` dari Bab 1 sampai Bab 5 semuanya BERBEDA satu sama lain.",
         "Pastikan `clueHighlight` adalah kata/frasa persis (case-insensitive) yang benar-benar tertulis di dalam `storyText`, dan `hints` berisi 2 petunjuk bertingkat (petunjuk 1 umum tentang ciri/fungsi, petunjuk 2 lebih jelas tentang contoh benda atau lokasinya).",
@@ -347,7 +350,8 @@ export async function validateTreasureHuntPhoto(input: {
             { inlineData: { mimeType, data } },
             {
               text: [
-                `Periksa apakah foto ini menampilkan benda "${input.targetObjectName}" (atau benda yang sejenis/relevan untuk anak usia 5-7 tahun).`,
+                `Periksa apakah foto ini menampilkan "${input.targetObjectName}" untuk anak usia 5-7 tahun.`,
+                `Jika target berupa kategori/ciri (misalnya "benda berbentuk bulat", "benda yang mengkilap", "benda yang empuk", atau "benda berwarna ..."), anggap cocok (matched: true) untuk benda nyata apa pun di foto yang memenuhi ciri/kategori tersebut, tidak terbatas pada contoh di dalam kurung.`,
                 "Balas HANYA JSON valid:",
                 `{"matched":true|false,"confidence":0.0-1.0,"detectedObject":"nama benda yang terlihat","feedback":"1 kalimat pendek ramah anak dalam Bahasa Indonesia"}`,
               ].join(" "),
