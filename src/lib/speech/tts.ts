@@ -101,63 +101,50 @@ async function synthesizeViaEdgeTts(
   rate: number,
   signal: AbortSignal,
 ): Promise<Blob> {
-  let lastError: unknown;
+  const attemptAbort = new AbortController();
+  const onParentAbort = () => attemptAbort.abort();
+  signal.addEventListener("abort", onParentAbort, { once: true });
 
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (signal.aborted) {
-      throw new DOMException("Aborted", "AbortError");
+  const timeoutId = window.setTimeout(() => {
+    attemptAbort.abort();
+  }, 11000);
+
+  try {
+    setSpeechStatus({
+      ttsEngine: "edge",
+      ttsState: "working",
+      ttsProgress: null,
+      ttsError: null,
+    });
+
+    const res = await fetch("/api/ai/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, rate }),
+      signal: attemptAbort.signal,
+    });
+
+    if (!res.ok) {
+      throw new Error(`Edge TTS HTTP ${res.status}`);
     }
 
-    const attemptAbort = new AbortController();
-    const onParentAbort = () => attemptAbort.abort();
-    signal.addEventListener("abort", onParentAbort, { once: true });
-
-    const timeoutId = window.setTimeout(() => {
-      attemptAbort.abort();
-    }, 9500);
-
-    try {
-      setSpeechStatus({
-        ttsEngine: "edge",
-        ttsState: "working",
-        ttsProgress: null,
-        ttsError: null,
-      });
-
-      const res = await fetch("/api/ai/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, rate }),
-        signal: attemptAbort.signal,
-      });
-
-      if (!res.ok) {
-        throw new Error(`Edge TTS HTTP ${res.status}`);
-      }
-
-      const blob = await res.blob();
-      if (!blob.size) {
-        throw new Error("Empty Edge TTS audio");
-      }
-
-      setSpeechStatus({
-        ttsEngine: "edge",
-        ttsState: "ready",
-        ttsProgress: null,
-        ttsError: null,
-      });
-
-      return blob;
-    } catch (err) {
-      lastError = err;
-      if (signal.aborted) throw err;
-    } finally {
-      window.clearTimeout(timeoutId);
-      signal.removeEventListener("abort", onParentAbort);
+    const blob = await res.blob();
+    if (!blob.size) {
+      throw new Error("Empty Edge TTS audio");
     }
+
+    setSpeechStatus({
+      ttsEngine: "edge",
+      ttsState: "ready",
+      ttsProgress: null,
+      ttsError: null,
+    });
+
+    return blob;
+  } finally {
+    window.clearTimeout(timeoutId);
+    signal.removeEventListener("abort", onParentAbort);
   }
-
-  throw lastError instanceof Error ? lastError : new Error("Edge TTS failed");
 }
 
 function speakWithBrowserFallback(text: string, rate: number) {
@@ -241,44 +228,58 @@ export function preloadIndonesianVoice() {
   });
 }
 
-function splitIntoSentences(text: string): string[] {
-  const parts = text
-    .split(/(?<=[.!?])\s+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  if (parts.length <= 1) return [text];
-
-  // Merge very short fragments so prosody stays smooth
-  const merged: string[] = [];
-  for (const part of parts) {
-    const prev = merged[merged.length - 1];
-    if (prev && prev.split(/\s+/).length < 4) {
-      merged[merged.length - 1] = `${prev} ${part}`;
-    } else {
-      merged.push(part);
-    }
-  }
-  return merged;
-}
-
-function sleepMs(ms: number): Promise<void> {
-  return new Promise((resolve) => window.setTimeout(resolve, ms));
-}
+const inFlightEdge = new Map<string, Promise<CachedAudio>>();
 
 async function fetchEdgeAudioEntry(
-  sentence: string,
+  text: string,
   rateBucket: number,
-  signal: AbortSignal,
+  signal?: AbortSignal,
 ): Promise<CachedAudio> {
-  const cacheKey = `${rateBucket.toFixed(2)}::${sentence.toLowerCase()}`;
+  const cacheKey = `${rateBucket.toFixed(2)}::${text.toLowerCase()}`;
   const cached = audioUrlCache.get(cacheKey);
   if (cached) return cached;
 
-  const mp3Blob = await synthesizeViaEdgeTts(sentence, rateBucket, signal);
-  const blobUrl = URL.createObjectURL(mp3Blob);
-  const entry: CachedAudio = { url: blobUrl, nativeRateApplied: true };
-  storeAudioCache(cacheKey, entry);
-  return entry;
+  const existing = inFlightEdge.get(cacheKey);
+  if (existing) return existing;
+
+  const promise = (async () => {
+    const controller = new AbortController();
+    const onParentAbort = () => controller.abort();
+    signal?.addEventListener("abort", onParentAbort, { once: true });
+    try {
+      const mp3Blob = await synthesizeViaEdgeTts(
+        text,
+        rateBucket,
+        controller.signal,
+      );
+      const blobUrl = URL.createObjectURL(mp3Blob);
+      const entry: CachedAudio = { url: blobUrl, nativeRateApplied: true };
+      storeAudioCache(cacheKey, entry);
+      return entry;
+    } finally {
+      signal?.removeEventListener("abort", onParentAbort);
+      inFlightEdge.delete(cacheKey);
+    }
+  })();
+
+  inFlightEdge.set(cacheKey, promise);
+  return promise;
+}
+
+export async function prefetchIndonesian(
+  text: string,
+  options?: { rate?: number },
+): Promise<void> {
+  if (typeof window === "undefined") return;
+  const cleaned = text.trim();
+  if (!cleaned) return;
+  const rate = options?.rate ?? 0.95;
+  const rateBucket = Math.round(rate * 20) / 20;
+  try {
+    await fetchEdgeAudioEntry(cleaned, rateBucket);
+  } catch {
+    // Silent background warm-up; speakIndonesian handles fallback if needed.
+  }
 }
 
 export async function speakIndonesian(
@@ -300,55 +301,25 @@ export async function speakIndonesian(
   }
 
   // 1. Primary: Microsoft Edge Neural TTS (id-ID-GadisNeural) via /api/ai/tts
-  // Split multi-sentence text so each sentence starts quickly with natural pauses.
-  const sentences = splitIntoSentences(cleaned);
+  // Single request per passage lets Edge TTS handle natural sentence pauses
+  // without multi-round-trip network gaps, and deduplicates with prefetch.
+  const cacheKey = `${rateBucket.toFixed(2)}::${cleaned.toLowerCase()}`;
   const abort = new AbortController();
   activeAbort = abort;
 
   try {
-    let nextPromise: Promise<CachedAudio> | null = fetchEdgeAudioEntry(
-      sentences[0],
-      rateBucket,
-      abort.signal,
-    );
+    const entry = await fetchEdgeAudioEntry(cleaned, rateBucket, abort.signal);
+    if (myGen !== speakGeneration) {
+      soundEngine.setTtsActive(false);
+      return;
+    }
 
-    for (let i = 0; i < sentences.length; i++) {
-      if (myGen !== speakGeneration) {
-        soundEngine.setTtsActive(false);
-        return;
-      }
-
-      const entry = await nextPromise!;
-      if (myGen !== speakGeneration) {
-        soundEngine.setTtsActive(false);
-        return;
-      }
-
-      // Pre-fetch next sentence while current sentence plays
-      if (i + 1 < sentences.length) {
-        nextPromise = fetchEdgeAudioEntry(
-          sentences[i + 1],
-          rateBucket,
-          abort.signal,
-        );
-        nextPromise.catch(() => undefined);
-      } else {
-        nextPromise = null;
-      }
-
-      try {
-        await playBlobUrl(entry.url, entry.nativeRateApplied ? 1 : rate);
-      } catch {
-        const cacheKey = `${rateBucket.toFixed(2)}::${sentences[i].toLowerCase()}`;
-        URL.revokeObjectURL(entry.url);
-        audioUrlCache.delete(cacheKey);
-        throw new Error("Cached Edge audio playback failed");
-      }
-
-      // Natural breathing pause between sentences
-      if (i + 1 < sentences.length && myGen === speakGeneration) {
-        await sleepMs(200);
-      }
+    try {
+      await playBlobUrl(entry.url, entry.nativeRateApplied ? 1 : rate);
+    } catch {
+      URL.revokeObjectURL(entry.url);
+      audioUrlCache.delete(cacheKey);
+      throw new Error("Cached Edge audio playback failed");
     }
 
     soundEngine.setTtsActive(false);

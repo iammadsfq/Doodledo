@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PlayHeader } from "@/components/play/PlayHeader";
 import { useSpeechRecognition } from "@/components/play/useSpeechRecognition";
-import { speakIndonesian } from "@/lib/speech/tts";
+import { prefetchIndonesian, speakIndonesian } from "@/lib/speech/tts";
 import { soundEngine } from "@/lib/audio/sound-engine";
 import { evaluateSingleWord } from "@/lib/speech/evaluator";
 import type { PracticeWord } from "@/types/doodledo";
@@ -98,6 +98,12 @@ export default function PracticeWordsPage() {
   );
   const current =
     unmastered[Math.min(activeIdx, Math.max(0, unmastered.length - 1))];
+
+  useEffect(() => {
+    if (!current?.word) return;
+    void prefetchIndonesian(current.word, { rate: 0.92 });
+    void prefetchIndonesian(current.word, { rate: 0.58 });
+  }, [current?.word]);
 
   const checkSpoken = async (transcript: string) => {
     if (!current || !transcript.trim()) return;

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { use, useCallback, useEffect, useMemo, useState } from "react";
 import { CharacterSprite } from "@/components/play/CharacterSprite";
 import { useSpeechRecognition } from "@/components/play/useSpeechRecognition";
-import { speakIndonesian } from "@/lib/speech/tts";
+import { prefetchIndonesian, speakIndonesian } from "@/lib/speech/tts";
 import { soundEngine } from "@/lib/audio/sound-engine";
 import { SoundToggleButton } from "@/components/play/PlaySoundController";
 import { normalizeWord, READING_PASS_THRESHOLD } from "@/lib/speech/evaluator";
@@ -66,6 +66,11 @@ export default function StoryChapterPage({
 
   const chapters = story?.chapters ?? [];
   const chapter: StoryChapter | undefined = chapters[chapterIndex];
+
+  useEffect(() => {
+    if (!chapter?.storyText) return;
+    void prefetchIndonesian(chapter.storyText, { rate: 0.85 });
+  }, [chapter?.id, chapter?.storyText]);
 
   const evalResult = useMemo(() => {
     if (!chapter) return null;
