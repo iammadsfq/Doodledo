@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { PlayHeader } from "@/components/play/PlayHeader";
 import { useSpeechRecognition } from "@/components/play/useSpeechRecognition";
 import { speakIndonesian } from "@/lib/speech/tts";
+import { soundEngine } from "@/lib/audio/sound-engine";
 import { evaluateSingleWord } from "@/lib/speech/evaluator";
 import type { PracticeWord } from "@/types/doodledo";
 
@@ -104,6 +105,7 @@ export default function PracticeWordsPage() {
     if (ok) {
       setFeedback("ok");
       setJustMasteredWordId(current.id);
+      soundEngine.playSuccess();
       speakIndonesian("Bagus! Sudah bisa!");
       const res = await fetch("/api/child/practice-words", {
         method: "PATCH",
@@ -119,6 +121,7 @@ export default function PracticeWordsPage() {
       }
     } else {
       setFeedback("retry");
+      soundEngine.playGentleRetry();
     }
   };
 

@@ -8,6 +8,7 @@ import { CharacterSprite } from "@/components/play/CharacterSprite";
 import { DrawingCanvas } from "@/components/play/DrawingCanvas";
 import { useSpeechRecognition } from "@/components/play/useSpeechRecognition";
 import { removePaperBackgroundAndCrop } from "@/lib/media/image-processor";
+import { soundEngine } from "@/lib/audio/sound-engine";
 import type { CharacterAnalysis, MotionArchetype } from "@/types/doodledo";
 
 type ScanStep = "camera" | "draw" | "preview" | "generating";
@@ -149,6 +150,7 @@ export default function ScanCharacterPage() {
   const handleCapture = () => {
     const video = videoRef.current;
     if (!video || !video.videoWidth) return;
+    soundEngine.playShutter();
     const canvas = document.createElement("canvas");
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;

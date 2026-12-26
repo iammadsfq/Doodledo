@@ -4,6 +4,7 @@ import Link from "next/link";
 import { use, useEffect, useRef, useState } from "react";
 import { Box } from "lucide-react";
 import { CharacterSprite } from "@/components/play/CharacterSprite";
+import { SoundToggleButton } from "@/components/play/PlaySoundController";
 import { Character3DViewer } from "@/components/play/Character3DViewer";
 import { speakIndonesian } from "@/lib/speech/tts";
 import type { CharacterAnimState, Story } from "@/types/doodledo";
@@ -175,6 +176,7 @@ export default function ArCharacterPage({
             />
             <span>{useFallback2d ? "Kamera" : "Meja 2D"}</span>
           </button>
+          <SoundToggleButton className="!h-[54px] !w-[54px] !rounded-[18px]" />
         </div>
       </div>
 

@@ -6,6 +6,7 @@ import { PlayHeader } from "@/components/play/PlayHeader";
 import { CharacterSprite } from "@/components/play/CharacterSprite";
 import { stripExifAndCompress } from "@/lib/media/image-processor";
 import { speakIndonesian } from "@/lib/speech/tts";
+import { soundEngine } from "@/lib/audio/sound-engine";
 import type {
   HuntValidationResult,
   Story,
@@ -123,6 +124,11 @@ export default function TreasureHuntPage({
         };
         setResult(data);
         setHintLevel(1);
+        if (data.validation.matched) {
+          soundEngine.playCelebration();
+        } else {
+          soundEngine.playGentleRetry();
+        }
         speakIndonesian(data.validation.feedback);
       }
     } finally {
@@ -133,6 +139,7 @@ export default function TreasureHuntPage({
   const handleCapture = () => {
     const video = videoRef.current;
     if (!video || !video.videoWidth) return;
+    soundEngine.playShutter();
     const canvas = document.createElement("canvas");
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;

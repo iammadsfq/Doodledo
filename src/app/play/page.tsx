@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { LogOut, User } from "lucide-react";
 import { ParentalGateModal } from "@/components/shared/ParentalGateModal";
+import { SoundToggleButton } from "@/components/play/PlaySoundController";
 import type { ChildProfile, Story } from "@/types/doodledo";
 
 export default function PlayHomePage() {
@@ -204,20 +205,23 @@ export default function PlayHomePage() {
             />
           </Link>
 
-          <button
-            type="button"
-            disabled={loggingOutChild}
-            onClick={() => void handleOpenParentLogin()}
-            className="flex h-[46px] items-center gap-2 rounded-[14px] border-4 border-[#3a2316] bg-[#fff7e3] px-3.5 pb-0.5 font-display text-[17px] text-[#3a2316] shadow-[0_4px_0_#3a2316,inset_0_-5px_0_0_#e3cb96] transition-transform active:translate-y-[2px] disabled:opacity-60"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/assets/kid/icon-parent-user.svg"
-              alt=""
-              className="h-5 w-5 object-contain"
-            />
-            <span>Lihat Kode</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <SoundToggleButton />
+            <button
+              type="button"
+              disabled={loggingOutChild}
+              onClick={() => void handleOpenParentLogin()}
+              className="flex h-[46px] items-center gap-2 rounded-[14px] border-4 border-[#3a2316] bg-[#fff7e3] px-3.5 pb-0.5 font-display text-[17px] text-[#3a2316] shadow-[0_4px_0_#3a2316,inset_0_-5px_0_0_#e3cb96] transition-transform active:translate-y-[2px] disabled:opacity-60"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/assets/kid/icon-parent-user.svg"
+                alt=""
+                className="h-5 w-5 object-contain"
+              />
+              <span>Lihat Kode</span>
+            </button>
+          </div>
         </div>
 
         {/* Top Cream Card */}
@@ -370,20 +374,23 @@ export default function PlayHomePage() {
           </h1>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setParentGateOpen(true)}
-          aria-label="Menu Orang Tua"
-          className="flex h-[46px] shrink-0 items-center gap-1.5 rounded-[14px] border-4 border-[#3a2316] bg-[#fff7e3] px-3 pb-0.5 font-display text-[16px] text-[#3a2316] shadow-[0_4px_0_#3a2316,inset_0_-5px_0_0_#e3cb96] transition-transform active:translate-y-[2px]"
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/assets/kid/icon-lock.svg"
-            alt=""
-            className="h-5 w-5 object-contain"
-          />
-          <span>Ortu</span>
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          <SoundToggleButton />
+          <button
+            type="button"
+            onClick={() => setParentGateOpen(true)}
+            aria-label="Menu Orang Tua"
+            className="flex h-[46px] shrink-0 items-center gap-1.5 rounded-[14px] border-4 border-[#3a2316] bg-[#fff7e3] px-3 pb-0.5 font-display text-[16px] text-[#3a2316] shadow-[0_4px_0_#3a2316,inset_0_-5px_0_0_#e3cb96] transition-transform active:translate-y-[2px]"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/assets/kid/icon-lock.svg"
+              alt=""
+              className="h-5 w-5 object-contain"
+            />
+            <span>Ortu</span>
+          </button>
+        </div>
       </header>
 
       {/* Main Content */}

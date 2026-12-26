@@ -8,6 +8,7 @@ import {
 } from "@/lib/speech/whisper-client";
 import { evaluateReading, READING_PASS_THRESHOLD } from "@/lib/speech/evaluator";
 import { getSpeechStatus, setSpeechStatus } from "@/lib/speech/status-store";
+import { soundEngine } from "@/lib/audio/sound-engine";
 
 interface SpeechRecognitionEventLike {
   results: {
@@ -106,6 +107,16 @@ export function useSpeechRecognition(options?: {
     expectedTextRef.current = options?.expectedText;
     characterNameRef.current = options?.characterName;
   }, [options?.onFinalTranscript, options?.expectedText, options?.characterName]);
+
+  // Pause BGM while microphone is active or audio is being processed
+  const micBusy = isListening || isProcessing;
+  useEffect(() => {
+    if (!micBusy) return;
+    soundEngine.setMicActive(true);
+    return () => {
+      soundEngine.setMicActive(false);
+    };
+  }, [micBusy]);
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);

@@ -5,6 +5,8 @@ import { use, useCallback, useEffect, useMemo, useState } from "react";
 import { CharacterSprite } from "@/components/play/CharacterSprite";
 import { useSpeechRecognition } from "@/components/play/useSpeechRecognition";
 import { speakIndonesian } from "@/lib/speech/tts";
+import { soundEngine } from "@/lib/audio/sound-engine";
+import { SoundToggleButton } from "@/components/play/PlaySoundController";
 import { normalizeWord, READING_PASS_THRESHOLD } from "@/lib/speech/evaluator";
 import type {
   CharacterAnimState,
@@ -109,6 +111,11 @@ export default function StoryChapterPage({
             [chapter.id]: data.evaluation,
           }));
           setAnimState(data.evaluation.passed ? "celebrate" : "curious");
+          if (data.evaluation.passed) {
+            soundEngine.playSuccess();
+          } else {
+            soundEngine.playGentleRetry();
+          }
           setStory((prev) =>
             prev
               ? {
@@ -294,6 +301,7 @@ export default function StoryChapterPage({
             />
             <span>Dengar Cerita</span>
           </button>
+          <SoundToggleButton className="!h-[54px] !w-[54px] !rounded-[18px]" />
         </div>
 
         {/* Cream Story Paper Card (Tap any word for TTS) */}

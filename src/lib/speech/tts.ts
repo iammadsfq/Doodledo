@@ -1,6 +1,7 @@
 "use client";
 
 import { setSpeechStatus } from "./status-store";
+import { soundEngine } from "@/lib/audio/sound-engine";
 
 interface PendingRequest {
   resolve: (wav: ArrayBuffer) => void;
@@ -210,6 +211,7 @@ export function stopSpeaking() {
   if (typeof window !== "undefined" && "speechSynthesis" in window) {
     window.speechSynthesis.cancel();
   }
+  soundEngine.setTtsActive(false);
 }
 
 export function preloadIndonesianVoice() {
@@ -234,6 +236,7 @@ export async function speakIndonesian(
   const rate = options?.rate ?? 0.95;
   const rateBucket = Math.round(rate * 20) / 20;
   const myGen = ++speakGeneration;
+  soundEngine.setTtsActive(true);
 
   if (activeAbort) {
     activeAbort.abort();
@@ -249,6 +252,8 @@ export async function speakIndonesian(
     } catch {
       URL.revokeObjectURL(cached.url);
       audioUrlCache.delete(cacheKey);
+    } finally {
+      soundEngine.setTtsActive(false);
     }
   }
 
@@ -257,14 +262,21 @@ export async function speakIndonesian(
   activeAbort = abort;
   try {
     const mp3Blob = await synthesizeViaEdgeTts(cleaned, rateBucket, abort.signal);
-    if (myGen !== speakGeneration) return;
+    if (myGen !== speakGeneration) {
+      soundEngine.setTtsActive(false);
+      return;
+    }
 
     const blobUrl = URL.createObjectURL(mp3Blob);
     storeAudioCache(cacheKey, { url: blobUrl, nativeRateApplied: true });
     await playBlobUrl(blobUrl, 1);
+    soundEngine.setTtsActive(false);
     return;
   } catch {
-    if (myGen !== speakGeneration) return;
+    if (myGen !== speakGeneration) {
+      soundEngine.setTtsActive(false);
+      return;
+    }
   } finally {
     if (activeAbort === abort) activeAbort = null;
   }
@@ -272,14 +284,21 @@ export async function speakIndonesian(
   // 2. Offline Fallback: Piper Neural ONNX Worker
   try {
     const wav = await synthesizeViaPiper(cleaned);
-    if (myGen !== speakGeneration) return;
+    if (myGen !== speakGeneration) {
+      soundEngine.setTtsActive(false);
+      return;
+    }
 
     const blobUrl = URL.createObjectURL(new Blob([wav], { type: "audio/wav" }));
     storeAudioCache(cacheKey, { url: blobUrl, nativeRateApplied: false });
     await playBlobUrl(blobUrl, rate);
+    soundEngine.setTtsActive(false);
     return;
   } catch (err) {
-    if (myGen !== speakGeneration) return;
+    if (myGen !== speakGeneration) {
+      soundEngine.setTtsActive(false);
+      return;
+    }
     setSpeechStatus({
       ttsEngine: "browser",
       ttsState: "error",
@@ -287,5 +306,6 @@ export async function speakIndonesian(
     });
     // 3. Last Resort: Browser Web Speech Synthesis
     speakWithBrowserFallback(cleaned, rate);
+    window.setTimeout(() => soundEngine.setTtsActive(false), 2600);
   }
 }

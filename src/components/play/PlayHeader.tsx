@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { SoundToggleButton } from "@/components/play/PlaySoundController";
 
 interface PlayHeaderProps {
   title: string;
@@ -44,7 +45,10 @@ export function PlayHeader({
         </h1>
       </div>
 
-      {rightSlot && <div className="shrink-0">{rightSlot}</div>}
+      <div className="flex shrink-0 items-center gap-2">
+        {rightSlot}
+        <SoundToggleButton />
+      </div>
     </header>
   );
 }
