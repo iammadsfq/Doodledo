@@ -238,10 +238,7 @@ export default function StoryChapterPage({
                   <button
                     type="button"
                     disabled={isLocked}
-                    onClick={() => {
-                      setChapterIndex(idx);
-                      setManualText("");
-                    }}
+                    onClick={() => setChapterIndex(idx)}
                     className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-4 border-[#3a2316] font-display text-[16px] leading-none transition-colors ${
                       isCurrent
                         ? "bg-[#ffc83d] text-[#3a2316]"
