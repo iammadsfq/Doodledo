@@ -66,6 +66,7 @@ function extractJson(text: string): unknown {
     .replace(/^```json\s*/i, "")
     .replace(/^```\s*/i, "")
     .replace(/```\s*$/i, "")
+    .replace(/,\s*([}\]])/g, "$1")
     .trim();
   const parsed = JSON.parse(cleaned);
   return Array.isArray(parsed) && parsed.length > 0 ? parsed[0] : parsed;
@@ -265,8 +266,9 @@ export async function generateDynamicStory(input: {
         "- Bab 3 (Eskalasi): Tantangan makin seru sesuai gaya gerak tokoh; sebut keterkaitan bab sebelumnya dan minta anak cari benda #3.",
         "- Bab 4 (Klimaks): Puncak petualangan untuk memecahkan masalah utama dengan bantuan benda #4.",
         "- Bab 5 (Resolusi): Masalah terpecahkan dengan hangat, tokoh memuji/berterima kasih pada anak, lalu ditutup dengan benda #5.",
-        "ATURAN KALIMAT AJAKAN (WAJIB DI AKHIR SETIAP BAB):",
-        `- Akhiri SETIAP bab dengan 1 kalimat ajakan ramah anak yang spesifik ke masalah di bab itu dan menyebut target bendanya (contoh gaya: "Ayo bantu ${name} mencari lampu agar bayangannya muncul.", "Ayo cari benda berbentuk bulat di dekatmu.", "Tolong temukan benda yang mengkilap untuk ${name}.").`,
+        "ATURAN KALIMAT AJAKAN (WAJIB DI AKHIR SETIAP BAB — TIDAK BOLEH HANYA NARASI):",
+        `- Kalimat TERAKHIR pada Bab 1, Bab 2, Bab 3, Bab 4, dan Bab 5 WAJIB berupa kalimat ajakan langsung kepada anak untuk mencari/memfoto benda target bab itu, disesuaikan dengan alur dan karakter ${name}.`,
+        `- Awali kalimat terakhir tiap bab dengan kata ajakan hangat seperti "Ayo bantu ${name} mencari ...", "Ayo cari ... di dekatmu.", "Tolong temukan ... untuk ${name}.", "Ayo cepat cari ... di sekitarmu!", atau "Ayo foto ... untuk menutup petualangan."`,
         `Panjang tiap bab: sekitar ${wordTarget}, kalimat pendek murni Bahasa Indonesia (tanpa kata bahasa Inggris, tanpa emoji, dan tanpa markdown/tanda bintang).`,
         "ATURAN BENDA TARGET (WAJIB BENDA NYATA DI RUMAH, JANGAN KHAYALAN):",
         "- Campurkan antara benda spesifik DAN benda deskriptif/kategori (MINIMAL 2 bab dari 5 bab wajib memakai target deskriptif terbuka agar anak bebas memilih benda di sekitarnya).",
@@ -283,32 +285,79 @@ export async function generateDynamicStory(input: {
         .join(" "),
     });
 
-    const res = await ai.models.generateContent({
-      model: MODEL_NAME,
-      contents: [{ role: "user", parts }],
-      config: {
-        responseMimeType: "application/json",
-        temperature: 0.95,
-      },
-    });
-
-    const parsed = generatedStorySchema.parse(extractJson(res.text ?? "{}"));
-    if (parsed.chapters.length < 5) {
-      throw new Error(`Expected 5 chapters, got ${parsed.chapters.length}`);
+    let parsed: z.infer<typeof generatedStorySchema> | null = null;
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await ai.models.generateContent({
+          model: MODEL_NAME,
+          contents: [{ role: "user", parts }],
+          config: {
+            responseMimeType: "application/json",
+            temperature: attempt === 0 ? 0.85 : 0.7,
+          },
+        });
+        const candidate = generatedStorySchema.parse(
+          extractJson(res.text ?? "{}"),
+        );
+        if (candidate.chapters.length < 5) {
+          throw new Error(`Expected 5 chapters, got ${candidate.chapters.length}`);
+        }
+        parsed = candidate;
+        break;
+      } catch (err) {
+        lastError = err;
+      }
+    }
+    if (!parsed) {
+      throw lastError instanceof Error
+        ? lastError
+        : new Error("Failed to generate story JSON");
     }
 
-    // Ensure every chapterNumber is 1..5 and clueHighlight exists inside storyText
+    // Ensure every chapterNumber is 1..5, clueHighlight exists inside storyText,
+    // and every chapter ends with a direct call-to-action ("kata ajakan").
     const normalizedChapters = parsed.chapters.slice(0, 5).map((ch, idx) => {
-      const lowerStory = ch.storyText.toLowerCase();
+      let storyText = ch.storyText.trim();
       let clue = ch.clueHighlight.trim();
-      if (!lowerStory.includes(clue.toLowerCase())) {
-        if (lowerStory.includes(ch.targetObjectName.toLowerCase())) {
-          clue = ch.targetObjectName.trim();
+
+      if (!storyText.toLowerCase().includes(clue.toLowerCase())) {
+        const plainTarget = ch.targetObjectName.replace(/\s*\([^)]*\)/g, "").trim();
+        if (storyText.toLowerCase().includes(plainTarget.toLowerCase())) {
+          clue = plainTarget;
+        } else {
+          clue = plainTarget || clue;
         }
       }
+
+      const sentences = storyText
+        .split(/(?<=[.!?])\s+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const lastSentence = sentences[sentences.length - 1] ?? "";
+      const hasCallToAction =
+        /\b(ayo|tolong|yuk|mari|bantu|temukan|cari|foto|ambilkan)\b/i.test(
+          lastSentence,
+        );
+
+      if (!hasCallToAction) {
+        const targetLabel =
+          clue || ch.targetObjectName.replace(/\s*\([^)]*\)/g, "").trim();
+        const cta =
+          idx === 4
+            ? `Ayo foto ${targetLabel} untuk menutup petualangan bersama ${name}.`
+            : idx % 2 === 0
+              ? `Ayo bantu ${name} mencari ${targetLabel} di dekatmu.`
+              : `Tolong temukan ${targetLabel} untuk ${name}.`;
+        storyText = storyText.endsWith(".") || storyText.endsWith("!") || storyText.endsWith("?")
+          ? `${storyText} ${cta}`
+          : `${storyText}. ${cta}`;
+      }
+
       return {
         ...ch,
         chapterNumber: idx + 1,
+        storyText,
         clueHighlight: clue,
       };
     });
