@@ -101,47 +101,63 @@ async function synthesizeViaEdgeTts(
   rate: number,
   signal: AbortSignal,
 ): Promise<Blob> {
-  const timeoutId = window.setTimeout(() => {
-    if (activeAbort && activeAbort.signal === signal) {
-      activeAbort.abort();
-    }
-  }, 6500);
+  let lastError: unknown;
 
-  try {
-    setSpeechStatus({
-      ttsEngine: "edge",
-      ttsState: "working",
-      ttsProgress: null,
-      ttsError: null,
-    });
-
-    const res = await fetch("/api/ai/tts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, rate }),
-      signal,
-    });
-
-    if (!res.ok) {
-      throw new Error(`Edge TTS HTTP ${res.status}`);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (signal.aborted) {
+      throw new DOMException("Aborted", "AbortError");
     }
 
-    const blob = await res.blob();
-    if (!blob.size) {
-      throw new Error("Empty Edge TTS audio");
+    const attemptAbort = new AbortController();
+    const onParentAbort = () => attemptAbort.abort();
+    signal.addEventListener("abort", onParentAbort, { once: true });
+
+    const timeoutId = window.setTimeout(() => {
+      attemptAbort.abort();
+    }, 9500);
+
+    try {
+      setSpeechStatus({
+        ttsEngine: "edge",
+        ttsState: "working",
+        ttsProgress: null,
+        ttsError: null,
+      });
+
+      const res = await fetch("/api/ai/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, rate }),
+        signal: attemptAbort.signal,
+      });
+
+      if (!res.ok) {
+        throw new Error(`Edge TTS HTTP ${res.status}`);
+      }
+
+      const blob = await res.blob();
+      if (!blob.size) {
+        throw new Error("Empty Edge TTS audio");
+      }
+
+      setSpeechStatus({
+        ttsEngine: "edge",
+        ttsState: "ready",
+        ttsProgress: null,
+        ttsError: null,
+      });
+
+      return blob;
+    } catch (err) {
+      lastError = err;
+      if (signal.aborted) throw err;
+    } finally {
+      window.clearTimeout(timeoutId);
+      signal.removeEventListener("abort", onParentAbort);
     }
-
-    setSpeechStatus({
-      ttsEngine: "edge",
-      ttsState: "ready",
-      ttsProgress: null,
-      ttsError: null,
-    });
-
-    return blob;
-  } finally {
-    window.clearTimeout(timeoutId);
   }
+
+  throw lastError instanceof Error ? lastError : new Error("Edge TTS failed");
 }
 
 function speakWithBrowserFallback(text: string, rate: number) {
@@ -225,6 +241,46 @@ export function preloadIndonesianVoice() {
   });
 }
 
+function splitIntoSentences(text: string): string[] {
+  const parts = text
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (parts.length <= 1) return [text];
+
+  // Merge very short fragments so prosody stays smooth
+  const merged: string[] = [];
+  for (const part of parts) {
+    const prev = merged[merged.length - 1];
+    if (prev && prev.split(/\s+/).length < 4) {
+      merged[merged.length - 1] = `${prev} ${part}`;
+    } else {
+      merged.push(part);
+    }
+  }
+  return merged;
+}
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+async function fetchEdgeAudioEntry(
+  sentence: string,
+  rateBucket: number,
+  signal: AbortSignal,
+): Promise<CachedAudio> {
+  const cacheKey = `${rateBucket.toFixed(2)}::${sentence.toLowerCase()}`;
+  const cached = audioUrlCache.get(cacheKey);
+  if (cached) return cached;
+
+  const mp3Blob = await synthesizeViaEdgeTts(sentence, rateBucket, signal);
+  const blobUrl = URL.createObjectURL(mp3Blob);
+  const entry: CachedAudio = { url: blobUrl, nativeRateApplied: true };
+  storeAudioCache(cacheKey, entry);
+  return entry;
+}
+
 export async function speakIndonesian(
   text: string,
   options?: { rate?: number },
@@ -243,33 +299,58 @@ export async function speakIndonesian(
     activeAbort = null;
   }
 
-  const cacheKey = `${rateBucket.toFixed(2)}::${cleaned.toLowerCase()}`;
-  const cached = audioUrlCache.get(cacheKey);
-  if (cached) {
-    try {
-      await playBlobUrl(cached.url, cached.nativeRateApplied ? 1 : rate);
-      return;
-    } catch {
-      URL.revokeObjectURL(cached.url);
-      audioUrlCache.delete(cacheKey);
-    } finally {
-      soundEngine.setTtsActive(false);
-    }
-  }
-
   // 1. Primary: Microsoft Edge Neural TTS (id-ID-GadisNeural) via /api/ai/tts
+  // Split multi-sentence text so each sentence starts quickly with natural pauses.
+  const sentences = splitIntoSentences(cleaned);
   const abort = new AbortController();
   activeAbort = abort;
+
   try {
-    const mp3Blob = await synthesizeViaEdgeTts(cleaned, rateBucket, abort.signal);
-    if (myGen !== speakGeneration) {
-      soundEngine.setTtsActive(false);
-      return;
+    let nextPromise: Promise<CachedAudio> | null = fetchEdgeAudioEntry(
+      sentences[0],
+      rateBucket,
+      abort.signal,
+    );
+
+    for (let i = 0; i < sentences.length; i++) {
+      if (myGen !== speakGeneration) {
+        soundEngine.setTtsActive(false);
+        return;
+      }
+
+      const entry = await nextPromise!;
+      if (myGen !== speakGeneration) {
+        soundEngine.setTtsActive(false);
+        return;
+      }
+
+      // Pre-fetch next sentence while current sentence plays
+      if (i + 1 < sentences.length) {
+        nextPromise = fetchEdgeAudioEntry(
+          sentences[i + 1],
+          rateBucket,
+          abort.signal,
+        );
+        nextPromise.catch(() => undefined);
+      } else {
+        nextPromise = null;
+      }
+
+      try {
+        await playBlobUrl(entry.url, entry.nativeRateApplied ? 1 : rate);
+      } catch {
+        const cacheKey = `${rateBucket.toFixed(2)}::${sentences[i].toLowerCase()}`;
+        URL.revokeObjectURL(entry.url);
+        audioUrlCache.delete(cacheKey);
+        throw new Error("Cached Edge audio playback failed");
+      }
+
+      // Natural breathing pause between sentences
+      if (i + 1 < sentences.length && myGen === speakGeneration) {
+        await sleepMs(200);
+      }
     }
 
-    const blobUrl = URL.createObjectURL(mp3Blob);
-    storeAudioCache(cacheKey, { url: blobUrl, nativeRateApplied: true });
-    await playBlobUrl(blobUrl, 1);
     soundEngine.setTtsActive(false);
     return;
   } catch {
@@ -283,6 +364,7 @@ export async function speakIndonesian(
 
   // 2. Offline Fallback: Piper Neural ONNX Worker
   try {
+    const cacheKey = `${rateBucket.toFixed(2)}::${cleaned.toLowerCase()}`;
     const wav = await synthesizeViaPiper(cleaned);
     if (myGen !== speakGeneration) {
       soundEngine.setTtsActive(false);

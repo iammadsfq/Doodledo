@@ -19,6 +19,7 @@ function escapeXml(input: string): string {
     .replace(/&/g, " dan ")
     .replace(/</g, " ")
     .replace(/>/g, " ")
+    .replace(/[;—–]/g, ", ")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -33,34 +34,43 @@ async function synthesizeEdgeMp3(
   text: string,
   prosodyRate: string,
 ): Promise<Uint8Array> {
-  const tts = new MsEdgeTTS({
-    connectionTimeoutMs: 6000,
-    synthesisTimeoutMs: 12000,
-  });
+  const pitch = text.endsWith("!") || text.endsWith("?") ? "+4Hz" : "+3Hz";
+  let lastError: unknown;
 
-  try {
-    await tts.setMetadata(
-      VOICE_NAME,
-      OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3,
-    );
-    const { audioStream } = tts.toStream(text, {
-      rate: prosodyRate,
-      pitch: "+2Hz",
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const tts = new MsEdgeTTS({
+      connectionTimeoutMs: 6000,
+      synthesisTimeoutMs: 12000,
     });
 
-    const chunks: Buffer[] = [];
-    for await (const chunk of audioStream) {
-      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-    }
+    try {
+      await tts.setMetadata(
+        VOICE_NAME,
+        OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3,
+      );
+      const { audioStream } = tts.toStream(text, {
+        rate: prosodyRate,
+        pitch,
+      });
 
-    const buffer = Buffer.concat(chunks);
-    if (buffer.byteLength === 0) {
-      throw new Error("Empty audio stream from Edge TTS");
+      const chunks: Buffer[] = [];
+      for await (const chunk of audioStream) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      }
+
+      const buffer = Buffer.concat(chunks);
+      if (buffer.byteLength === 0) {
+        throw new Error("Empty audio stream from Edge TTS");
+      }
+      return new Uint8Array(buffer);
+    } catch (err) {
+      lastError = err;
+    } finally {
+      tts.close();
     }
-    return new Uint8Array(buffer);
-  } finally {
-    tts.close();
   }
+
+  throw lastError instanceof Error ? lastError : new Error("Edge TTS failed");
 }
 
 export async function POST(request: Request) {
