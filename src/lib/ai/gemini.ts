@@ -7,7 +7,7 @@ import type {
   MotionArchetype,
 } from "@/types/doodledo";
 
-const MODEL_NAME = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+const MODEL_NAME = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
 
 const characterAnalysisSchema = z.object({
   characterType: z.string().min(1),
@@ -38,10 +38,16 @@ const generatedStorySchema = z.object({
 });
 
 const huntValidationSchema = z.object({
-  matched: z.boolean(),
-  confidence: z.number().min(0).max(1),
-  detectedObject: z.string(),
-  feedback: z.string(),
+  matched: z.preprocess((v) => {
+    if (typeof v === "string") return v.trim().toLowerCase() === "true";
+    return Boolean(v);
+  }, z.boolean()),
+  confidence: z.coerce
+    .number()
+    .catch(0.8)
+    .transform((n) => (n > 1 ? Math.min(1, n / 100) : Math.max(0, Math.min(1, n)))),
+  detectedObject: z.string().catch("benda"),
+  feedback: z.string().catch("Ayo coba lihat lagi ya!"),
 });
 
 function getClient(): GoogleGenAI | null {
@@ -61,7 +67,8 @@ function extractJson(text: string): unknown {
     .replace(/^```\s*/i, "")
     .replace(/```\s*$/i, "")
     .trim();
-  return JSON.parse(cleaned);
+  const parsed = JSON.parse(cleaned);
+  return Array.isArray(parsed) && parsed.length > 0 ? parsed[0] : parsed;
 }
 
 export async function analyzeCharacterImage(
@@ -332,7 +339,8 @@ export async function validateTreasureHuntPhoto(input: {
       ...parsed,
       nextHint: parsed.matched ? undefined : input.hints[hintIdx],
     };
-  } catch {
+  } catch (err) {
+    console.error("[gemini:validateTreasureHuntPhoto] error:", err);
     return {
       matched: false,
       confidence: 0,
