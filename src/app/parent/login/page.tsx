@@ -14,9 +14,9 @@ export default function ParentLoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const submit = async (overrideMode?: "demo") => {
+  const submit = async () => {
     setError(null);
-    if (overrideMode !== "demo" && mode === "signup") {
+    if (mode === "signup") {
       if (password.length < 6) {
         setError("Kata sandi minimal 6 karakter.");
         return;
@@ -31,11 +31,7 @@ export default function ParentLoginPage() {
       const res = await fetch("/api/parent/auth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(
-          overrideMode === "demo"
-            ? { mode: "demo" }
-            : { mode, email, password }
-        ),
+        body: JSON.stringify({ mode, email, password }),
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
@@ -45,7 +41,7 @@ export default function ParentLoginPage() {
         return;
       }
       router.push(
-        overrideMode !== "demo" && mode === "signup"
+        mode === "signup"
           ? "/parent?onboarding=profile"
           : "/parent"
       );
@@ -240,32 +236,6 @@ export default function ParentLoginPage() {
                     : "Daftar"}
               </button>
             </form>
-
-            {/* Quick Demo Mode Trigger */}
-            <div className="mt-4 flex items-center justify-between pt-1 text-sm">
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => void submit("demo")}
-                className="font-kid font-bold text-[#6b3d22] underline hover:text-[#3a2316]"
-              >
-                Coba Mode Demo
-              </button>
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    await fetch("/api/child/session", { method: "DELETE" });
-                  } catch {
-                    // ignore
-                  }
-                  router.push("/play");
-                }}
-                className="font-kid text-[#6b5138] underline hover:text-[#3a2316]"
-              >
-                Ke Aplikasi Anak →
-              </button>
-            </div>
           </section>
         </div>
       </main>

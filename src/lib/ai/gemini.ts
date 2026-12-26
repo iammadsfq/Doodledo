@@ -272,8 +272,8 @@ export async function generateDynamicStory(input: {
         `Panjang tiap bab: sekitar ${wordTarget}, kalimat pendek murni Bahasa Indonesia (tanpa kata bahasa Inggris, tanpa emoji, dan tanpa markdown/tanda bintang).`,
         "ATURAN BENDA TARGET (WAJIB BENDA NYATA DI RUMAH, JANGAN KHAYALAN):",
         "- Campurkan antara benda spesifik DAN benda deskriptif/kategori (MINIMAL 2 bab dari 5 bab wajib memakai target deskriptif terbuka agar anak bebas memilih benda di sekitarnya).",
-        "- Contoh target spesifik: lampu, buku, cermin, sendok, gelas, bantal, topi, sepatu, tas, jam.",
-        "- Contoh target deskriptif terbuka: `benda berbentuk bulat (bola, piring, jam, tutup botol)`, `benda yang mengkilap (cermin, sendok logam, botol)`, `benda yang empuk (bantal, boneka, selimut)`, `benda berwarna biru (baju, botol, buku, mainan)`, `benda berbentuk kotak (buku, kotak tisu, kardus)`.",
+        "- Untuk benda spesifik, WAJIB pakai nama benda UMUM saja (1 kata) TANPA embel-embel ukuran, bahan, atau lokasi! Contoh BENAR: `lampu`, `buku`, `cermin`, `sendok`, `gelas`, `bantal`, `topi`, `sepatu`, `tas`, `jam`, `senter`, `piring`. DILARANG menulis `gelas kecil`, `senter kecil`, `tas kecil`, `sendok logam`, `lampu meja`, `piring plastik`, dll.",
+        "- Contoh target deskriptif terbuka: `benda berbentuk bulat (bola, piring, jam, tutup botol)`, `benda yang mengkilap (cermin, sendok, botol)`, `benda yang empuk (bantal, boneka, selimut)`, `benda berwarna biru (baju, botol, buku, mainan)`, `benda berbentuk kotak (buku, kotak tisu, kardus)`.",
         "- Untuk target deskriptif: di dalam `storyText` dan `clueHighlight` cukup tulis frasa alaminya tanpa tanda kurung (mis. `benda berbentuk bulat`), sedangkan di `targetObjectName` boleh sertakan contoh dalam kurung (mis. `benda berbentuk bulat (bola, piring, jam, tutup botol)`).",
         "- DILARANG KERAS memakai benda khayalan atau mustahil difoto anak di rumah (seperti awan ajaib, mikrofon awan, embun bintang, tongkat sihir, atau kue bulan).",
         "- Pastikan ke-5 `targetObjectName` dari Bab 1 sampai Bab 5 semuanya BERBEDA satu sama lain.",
@@ -400,6 +400,7 @@ export async function validateTreasureHuntPhoto(input: {
             {
               text: [
                 `Periksa apakah foto ini menampilkan "${input.targetObjectName}" untuk anak usia 5-7 tahun.`,
+                `ATURAN PENCOCOKAN RAMAH ANAK: Fokus pada benda utamanya saja dan JANGAN kaku dengan kata sifat ukuran, bahan, warna tambahan, atau lokasi. Contohnya: jika targetnya "gelas kecil", foto gelas ukuran apa saja (besar/sedang/kecil) tetap COCOK (matched: true); jika targetnya "sendok logam", sendok plastik/biasa tetap COCOK; jika targetnya "lampu meja", lampu apa saja tetap COCOK.`,
                 `Jika target berupa kategori/ciri (misalnya "benda berbentuk bulat", "benda yang mengkilap", "benda yang empuk", atau "benda berwarna ..."), anggap cocok (matched: true) untuk benda nyata apa pun di foto yang memenuhi ciri/kategori tersebut, tidak terbatas pada contoh di dalam kurung.`,
                 "Balas HANYA JSON valid:",
                 `{"matched":true|false,"confidence":0.0-1.0,"detectedObject":"nama benda yang terlihat","feedback":"1 kalimat pendek ramah anak dalam Bahasa Indonesia"}`,
@@ -443,8 +444,8 @@ export async function transcribeChildAudio(
   try {
     const promptParts = [
       "Dengarkan audio bacaan nyaring anak usia 5-7 tahun berbahasa Indonesia ini.",
-      "Transkripsikan HANYA kata-kata yang benar-benar diucapkan anak dalam audio secara apa adanya, tanpa komentar atau tanda kutip.",
-      "JANGAN menyalin atau mengarang kata yang tidak diucapkan anak.",
+      "Tugasmu: tentukan apakah anak benar-benar mengucapkan kata-kata, lalu transkripsikan HANYA kata yang benar-benar terdengar di audio.",
+      "ATURAN KETAT: Jika audio hanya berisi hening, napas, ketukan, atau suara latar ruangan tanpa ucapan manusia yang jelas, set hasSpeech=false dan transcript=\"\". DILARANG KERAS menyalin atau mengarang kata dari teks referensi jika tidak benar-benar diucapkan di audio.",
     ];
 
     if (context?.characterName?.trim()) {
@@ -454,10 +455,12 @@ export async function transcribeChildAudio(
     }
     if (context?.expectedText?.trim()) {
       promptParts.push(
-        `Teks bacaan referensi (hanya untuk membantu disambiguasi bunyi yang mirip, JANGAN salin kata yang tidak terdengar di audio): "${context.expectedText.trim()}".`,
+        `Teks referensi (HANYA untuk membantu ejaan kata yang memang terdengar diucapkan, JANGAN disalin kalau tidak diucapkan): "${context.expectedText.trim()}".`,
       );
     }
-    promptParts.push("Jika tidak terdengar ucapan, balas string kosong.");
+    promptParts.push(
+      'Balas HANYA JSON valid: {"hasSpeech":true|false,"transcript":"kata yang terdengar atau string kosong"}',
+    );
 
     const res = await ai.models.generateContent({
       model: MODEL_NAME,
@@ -470,8 +473,20 @@ export async function transcribeChildAudio(
           ],
         },
       ],
+      config: {
+        responseMimeType: "application/json",
+        temperature: 0,
+      },
     });
-    return (res.text ?? "").trim();
+    const parsed = z
+      .object({
+        hasSpeech: z.boolean().optional(),
+        transcript: z.string().optional(),
+      })
+      .parse(extractJson(res.text ?? "{}"));
+
+    if (parsed.hasSpeech === false) return "";
+    return (parsed.transcript ?? "").trim();
   } catch {
     return "";
   }

@@ -80,11 +80,33 @@ async function requestReferenceAwareTranscription(
   }
 }
 
+function isPcmAudible(pcm: Float32Array): boolean {
+  if (!pcm.length) return false;
+  let sumSq = 0;
+  let peak = 0;
+  for (let i = 0; i < pcm.length; i++) {
+    const abs = Math.abs(pcm[i]);
+    if (abs > peak) peak = abs;
+    sumSq += pcm[i] * pcm[i];
+  }
+  const rms = Math.sqrt(sumSq / pcm.length);
+  return peak >= 0.015 || rms >= 0.004;
+}
+
+async function hasAudibleSpeech(blob: Blob): Promise<boolean> {
+  try {
+    const pcm = await decodeBlobTo16kMono(blob);
+    return isPcmAudible(pcm);
+  } catch {
+    return false;
+  }
+}
+
 export function useSpeechRecognition(options?: {
   onFinalTranscript?: (text: string) => void;
   /** Keep mic open across pauses until user explicitly taps Stop (default: true). */
   continuous?: boolean;
-  /** Auto-stop mic after this many ms of silence (default: 10000ms / 10 seconds). */
+  /** Auto-stop mic after this many ms of silence (default: 0 = manual stop only). */
   silenceTimeoutMs?: number;
   /** Target story/word text for reference-aware audio alignment (Layer 2). */
   expectedText?: string;
@@ -92,7 +114,7 @@ export function useSpeechRecognition(options?: {
   characterName?: string;
 }) {
   const keepOpen = options?.continuous ?? true;
-  const silenceTimeoutMs = options?.silenceTimeoutMs ?? 10_000;
+  const silenceTimeoutMs = options?.silenceTimeoutMs ?? 0;
 
   const [isListening, setIsListening] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -137,11 +159,16 @@ export function useSpeechRecognition(options?: {
   const manualStopRef = useRef(false);
   const switchingToOfflineRef = useRef(false);
   const silenceTimerRef = useRef<number | null>(null);
+  const restartTimerRef = useRef<number | null>(null);
 
   const clearSilenceTimer = useCallback(() => {
     if (silenceTimerRef.current !== null) {
       window.clearTimeout(silenceTimerRef.current);
       silenceTimerRef.current = null;
+    }
+    if (restartTimerRef.current !== null) {
+      window.clearTimeout(restartTimerRef.current);
+      restartTimerRef.current = null;
     }
   }, []);
 
@@ -337,16 +364,18 @@ export function useSpeechRecognition(options?: {
           const charName = characterNameRef.current;
 
           const pcm16k = await decodeBlobTo16kMono(blob);
-          let text = await transcribeWithWhisper(pcm16k);
+          const audible = isPcmAudible(pcm16k);
+          let text = audible ? await transcribeWithWhisper(pcm16k) : "";
 
           // If Whisper returns empty or scores low against expectedText, try Layer 2 Gemini Audio
           const needsLayer2 =
-            !text ||
-            (Boolean(expected) &&
-              !getSpeechStatus().asrPreferOffline &&
-              evaluateReading(expected!, text, READING_PASS_THRESHOLD, {
-                characterName: charName,
-              }).accuracy < 80);
+            audible &&
+            (!text ||
+              (Boolean(expected) &&
+                !getSpeechStatus().asrPreferOffline &&
+                evaluateReading(expected!, text, READING_PASS_THRESHOLD, {
+                  characterName: charName,
+                }).accuracy < 80));
 
           if (needsLayer2) {
             const geminiText = await requestReferenceAwareTranscription(blob, {
@@ -478,12 +507,18 @@ export function useSpeechRecognition(options?: {
                 .trim();
               currentSegmentRef.current = "";
             }
-            try {
-              launchSession();
-              return;
-            } catch {
-              // Fall through to finish cleanly if browser blocks restart
-            }
+            // Small delay prevents mobile browsers from throwing InvalidStateError
+            // when restarting SpeechRecognition immediately inside onend.
+            restartTimerRef.current = window.setTimeout(() => {
+              restartTimerRef.current = null;
+              if (manualStopRef.current || switchingToOfflineRef.current) return;
+              try {
+                launchSession();
+              } catch {
+                setIsListening(false);
+              }
+            }, 120);
+            return;
           }
 
           setIsListening(false);
@@ -503,7 +538,10 @@ export function useSpeechRecognition(options?: {
                 }).accuracy
               : 0;
 
-          if (shadowBlob && expected && layer1Accuracy < 85) {
+          const audioHasSpeech =
+            shadowBlob && (!finalText ? await hasAudibleSpeech(shadowBlob) : true);
+
+          if (shadowBlob && audioHasSpeech && expected && layer1Accuracy < 85) {
             setIsProcessing(true);
             try {
               const geminiText = await requestReferenceAwareTranscription(
@@ -530,6 +568,8 @@ export function useSpeechRecognition(options?: {
 
           if (finalText) {
             onFinalRef.current?.(finalText);
+          } else if (manualStopRef.current) {
+            setError("Suara belum terdengar. Coba tekan Baca Nyaring dan bacakan dengan jelas ya.");
           }
         };
 
