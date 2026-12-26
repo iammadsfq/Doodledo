@@ -156,6 +156,11 @@ export function ParentShell({ children }: { children: React.ReactNode }) {
     router.push("/parent/login");
   };
 
+  const handleExitToRolePicker = async () => {
+    await fetch("/api/parent/auth", { method: "DELETE" });
+    router.push("/");
+  };
+
   if (loading || !data) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-[#ddf0ea] font-kid text-[#3a2316]">
@@ -178,12 +183,13 @@ export function ParentShell({ children }: { children: React.ReactNode }) {
       <header className="border-b-[5px] border-[#3a2316] bg-[#6b3d22]">
         <div className="mx-auto flex min-h-[88px] max-w-[1280px] flex-wrap items-center justify-between gap-4 px-5 py-3 lg:px-10">
           <div className="flex flex-wrap items-center gap-6">
-            <Link
-              href="/"
+            <button
+              type="button"
+              onClick={() => void handleExitToRolePicker()}
               className="kid-heading-stroke font-display text-[34px] leading-none text-[#ffc83d] sm:text-[36px]"
             >
               Doodledo
-            </Link>
+            </button>
 
             <nav aria-label="Menu utama" className="flex items-center gap-2.5">
               {NAV_ITEMS.map((item) => {

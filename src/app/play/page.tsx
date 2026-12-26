@@ -122,6 +122,25 @@ export default function PlayHomePage() {
     }
   }, [loggingOutChild, router]);
 
+  const handleOpenParentLogin = useCallback(async () => {
+    setLoggingOutChild(true);
+    try {
+      await Promise.all([
+        fetch("/api/child/session", { method: "DELETE" }).catch(() => {}),
+        fetch("/api/parent/auth", { method: "DELETE" }).catch(() => {}),
+      ]);
+      setChild(null);
+      setStories([]);
+      setUnmasteredCount(0);
+      setCode("");
+      setError(null);
+      setParentGateOpen(false);
+      router.push("/parent/login");
+    } finally {
+      setLoggingOutChild(false);
+    }
+  }, [router]);
+
   // Keyboard support for desktop testing
   useEffect(() => {
     if (child || loading) return;
@@ -185,9 +204,11 @@ export default function PlayHomePage() {
             />
           </Link>
 
-          <Link
-            href="/parent"
-            className="flex h-[46px] items-center gap-2 rounded-[14px] border-4 border-[#3a2316] bg-[#fff7e3] px-3.5 pb-0.5 font-display text-[17px] text-[#3a2316] shadow-[0_4px_0_#3a2316,inset_0_-5px_0_0_#e3cb96] transition-transform active:translate-y-[2px]"
+          <button
+            type="button"
+            disabled={loggingOutChild}
+            onClick={() => void handleOpenParentLogin()}
+            className="flex h-[46px] items-center gap-2 rounded-[14px] border-4 border-[#3a2316] bg-[#fff7e3] px-3.5 pb-0.5 font-display text-[17px] text-[#3a2316] shadow-[0_4px_0_#3a2316,inset_0_-5px_0_0_#e3cb96] transition-transform active:translate-y-[2px] disabled:opacity-60"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -196,7 +217,7 @@ export default function PlayHomePage() {
               className="h-5 w-5 object-contain"
             />
             <span>Lihat Kode</span>
-          </Link>
+          </button>
         </div>
 
         {/* Top Cream Card */}
@@ -574,11 +595,9 @@ export default function PlayHomePage() {
 
         <button
           type="button"
-          onClick={() => {
-            setParentGateOpen(false);
-            router.push("/parent");
-          }}
-          className="flex h-[56px] w-full items-center justify-center gap-2 rounded-[14px] border-[3px] border-[#3a2316] bg-[#74c947] pb-0.5 font-display text-[20px] text-[#3a2316] shadow-[0_4px_0_#3a2316,inset_0_-5px_0_0_#4e9c2b] transition-transform active:translate-y-[2px]"
+          disabled={loggingOutChild}
+          onClick={() => void handleOpenParentLogin()}
+          className="flex h-[56px] w-full items-center justify-center gap-2 rounded-[14px] border-[3px] border-[#3a2316] bg-[#74c947] pb-0.5 font-display text-[20px] text-[#3a2316] shadow-[0_4px_0_#3a2316,inset_0_-5px_0_0_#4e9c2b] transition-transform active:translate-y-[2px] disabled:opacity-60"
         >
           <User className="h-5 w-5 stroke-[2.5]" />
           <span>Buka Web Orang Tua</span>

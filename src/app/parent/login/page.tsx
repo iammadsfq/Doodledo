@@ -239,12 +239,20 @@ export default function ParentLoginPage() {
               >
                 Coba Mode Demo
               </button>
-              <Link
-                href="/play"
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await fetch("/api/child/session", { method: "DELETE" });
+                  } catch {
+                    // ignore
+                  }
+                  router.push("/play");
+                }}
                 className="font-kid text-[#6b5138] underline hover:text-[#3a2316]"
               >
                 Ke Aplikasi Anak →
-              </Link>
+              </button>
             </div>
           </section>
         </div>
