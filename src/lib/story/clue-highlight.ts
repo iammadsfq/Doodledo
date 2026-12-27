@@ -46,3 +46,45 @@ export function getClueTokenIndices(
   });
   return matched;
 }
+
+/**
+ * Prevents mismatch feedback (which is spoken aloud by TTS) from spoiling
+ * concrete example answers listed in `targetObjectName` (e.g. "(kursi, tangga, bangku)")
+ * or saying "seperti ..." / "misalnya ..." before the child opens progressive hints.
+ */
+export function sanitizeMismatchFeedback(
+  feedback: string,
+  targetObjectName: string,
+): string {
+  const safeFallback =
+    "Belum cocok, tapi kamu sudah berani mencoba! Ayo lihat petunjuk di bawah, ya.";
+  const cleaned = feedback
+    .replace(/\s*\([^)]*\)\s*/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return safeFallback;
+
+  const lower = cleaned.toLowerCase();
+
+  // Catch phrasing that typically introduces concrete answer examples
+  if (/\b(seperti|misalnya|misal|contohnya|contoh)\b/.test(lower)) {
+    return safeFallback;
+  }
+
+  // Catch any concrete example noun from parentheticals in targetObjectName
+  const parenMatch = targetObjectName.match(/\(([^)]+)\)/);
+  if (parenMatch) {
+    const examples = parenMatch[1]
+      .split(/[,/]|\batau\b/i)
+      .map((s) => s.trim().toLowerCase())
+      .filter((s) => s.length >= 3);
+
+    for (const ex of examples) {
+      if (lower.includes(ex)) {
+        return safeFallback;
+      }
+    }
+  }
+
+  return cleaned;
+}

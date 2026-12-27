@@ -5,6 +5,7 @@ import {
   buildReadingLevelPrompt,
   getReadingLevelForAge,
 } from "@/lib/story/reading-levels";
+import { sanitizeMismatchFeedback } from "@/lib/story/clue-highlight";
 import { GENERAL_RIG, sanitizeCharacterRig } from "@/lib/motion/rig";
 import type {
   CharacterAnalysis,
@@ -430,11 +431,15 @@ export async function validateTreasureHuntPhoto(input: {
 }): Promise<HuntValidationResult> {
   const ai = getClient();
   if (!ai) {
+    const cleanTarget = input.targetObjectName
+      .replace(/\s*\([^)]*\)\s*/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
     return {
       matched: true,
       confidence: 0.9,
-      detectedObject: input.targetObjectName,
-      feedback: `Ketemu! Itu ${input.targetObjectName}.`,
+      detectedObject: cleanTarget,
+      feedback: `Ketemu! Itu ${cleanTarget}.`,
     };
   }
 
@@ -452,6 +457,7 @@ export async function validateTreasureHuntPhoto(input: {
                 `Periksa apakah foto ini menampilkan "${input.targetObjectName}" untuk anak usia 5-7 tahun.`,
                 `ATURAN PENCOCOKAN RAMAH ANAK: Fokus pada benda utamanya saja dan JANGAN kaku dengan kata sifat ukuran, bahan, warna tambahan, atau lokasi. Contohnya: jika targetnya "gelas kecil", foto gelas ukuran apa saja (besar/sedang/kecil) tetap COCOK (matched: true); jika targetnya "sendok logam", sendok plastik/biasa tetap COCOK; jika targetnya "lampu meja", lampu apa saja tetap COCOK.`,
                 `Jika target berupa kategori/ciri (misalnya "benda berbentuk bulat", "benda yang mengkilap", "benda yang empuk", atau "benda berwarna ..."), anggap cocok (matched: true) untuk benda nyata apa pun di foto yang memenuhi ciri/kategori tersebut, tidak terbatas pada contoh di dalam kurung.`,
+                `ATURAN FEEDBACK (AKAN DIBACAKAN SUARA): Jika matched=true, puji anak secara hangat. Jika matched=false, berikan 1 kalimat penyemangat singkat (boleh sebut benda di foto yang belum cocok) dan DILARANG KERAS membocorkan contoh jawaban benda (JANGAN sebut kata "seperti...", "misalnya...", atau daftar benda di dalam tanda kurung) karena anak akan membuka petunjuk bertingkat sendiri.`,
                 "Balas HANYA JSON valid:",
                 `{"matched":true|false,"confidence":0.0-1.0,"detectedObject":"nama benda yang terlihat","feedback":"1 kalimat pendek ramah anak dalam Bahasa Indonesia"}`,
               ].join(" "),
@@ -463,12 +469,16 @@ export async function validateTreasureHuntPhoto(input: {
     });
 
     const parsed = huntValidationSchema.parse(extractJson(res.text ?? "{}"));
+    const safeFeedback = parsed.matched
+      ? parsed.feedback
+      : sanitizeMismatchFeedback(parsed.feedback, input.targetObjectName);
     const hintIdx = Math.min(
       Math.max(0, input.attemptNumber - 1),
       Math.max(0, input.hints.length - 1),
     );
     return {
       ...parsed,
+      feedback: safeFeedback,
       nextHint: parsed.matched ? undefined : input.hints[hintIdx],
     };
   } catch (err) {
