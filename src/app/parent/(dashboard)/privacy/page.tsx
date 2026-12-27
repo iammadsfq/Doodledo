@@ -42,13 +42,16 @@ export default function ParentPrivacyPage() {
   if (!data) return null;
   const { settings } = data;
 
-  const toggleDeleteRawPhotos = async (nextVal: boolean) => {
+  const toggleSetting = async (
+    key: "stripGpsMetadata" | "deleteRawPhotos",
+    nextVal: boolean,
+  ) => {
     setUpdating(true);
     try {
       await fetch("/api/parent/privacy", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ deleteRawPhotos: nextVal }),
+        body: JSON.stringify({ [key]: nextVal }),
       });
       await refresh();
     } finally {
@@ -60,12 +63,47 @@ export default function ParentPrivacyPage() {
     <div className="space-y-7">
       <div>
         <h1 className="font-display text-[36px] leading-none text-[#3a2316]">
-          Setelan
+          Privasi
         </h1>
+        <p className="mt-2 font-kid text-[16px] text-[#3a2316]">
+          Foto anak aman sejak awal. Foto mentah selalu dihapus setelah
+          diperiksa.
+        </p>
       </div>
 
       {/* Settings Card */}
-      <section className="rounded-[20px] border-4 border-[#3a2316] bg-white shadow-[0_6px_0_#3a2316]">
+      <section className="divide-y-2 divide-[#e5d5b5] rounded-[20px] border-4 border-[#3a2316] bg-white shadow-[0_6px_0_#3a2316]">
+        {/* Toggle: Hapus Lokasi GPS Otomatis */}
+        <div className="flex items-center justify-between gap-6 p-7">
+          <div>
+            <h2 className="font-display text-[23px] leading-tight text-[#3a2316]">
+              Hapus Lokasi GPS Otomatis
+            </h2>
+            <p className="mt-1 font-kid text-[16px] text-[#6b5138]">
+              Lokasi dibuang di HP anak, sebelum foto dikirim.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.stripGpsMetadata}
+            disabled={updating}
+            onClick={() =>
+              void toggleSetting("stripGpsMetadata", !settings.stripGpsMetadata)
+            }
+            className={`relative flex h-[44px] w-[82px] shrink-0 items-center rounded-full border-[3.5px] border-[#3a2316] p-1 transition-colors disabled:opacity-60 ${
+              settings.stripGpsMetadata ? "bg-[#74c947]" : "bg-[#e5d5b5]"
+            }`}
+          >
+            <span
+              className={`h-[30px] w-[30px] rounded-full border-[3px] border-[#3a2316] bg-white transition-transform ${
+                settings.stripGpsMetadata ? "translate-x-[36px]" : "translate-x-0"
+              }`}
+            />
+          </button>
+        </div>
+
         {/* Toggle: Simpan Foto Gagal */}
         <div className="flex items-center justify-between gap-6 p-7">
           <div>
@@ -73,8 +111,9 @@ export default function ParentPrivacyPage() {
               Simpan Foto Gagal
             </h2>
             <p className="mt-1 font-kid text-[16px] text-[#6b5138]">
-              Jika menyala, maksimal 5 foto percobaan gagal terbaru disimpan di
-              detail cerita.
+              Hanya 5 foto gagal terbaru tiap bab yang disimpan, dan hanya orang
+              tua yang bisa melihatnya. Jika dimatikan, semua foto gagal
+              langsung dihapus.
             </p>
           </div>
 
@@ -84,7 +123,7 @@ export default function ParentPrivacyPage() {
             aria-checked={!settings.deleteRawPhotos}
             disabled={updating}
             onClick={() =>
-              void toggleDeleteRawPhotos(!settings.deleteRawPhotos)
+              void toggleSetting("deleteRawPhotos", !settings.deleteRawPhotos)
             }
             className={`relative flex h-[44px] w-[82px] shrink-0 items-center rounded-full border-[3.5px] border-[#3a2316] p-1 transition-colors disabled:opacity-60 ${
               !settings.deleteRawPhotos ? "bg-[#74c947]" : "bg-[#e5d5b5]"

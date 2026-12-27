@@ -12,16 +12,17 @@
 - **Login Kode 6 Digit:** Anak masuk menggunakan kode pairing dari Web Orang Tua (terdapat tombol kembali untuk berganti peran).
 - **Scan & Beri Nama Karakter (`/play/scan`):** Memfoto atau mengunggah gambar karakter buatan anak, dianalisis AI untuk mengenali jenis tokoh, warna dominan, dan ciri visualnya, lalu anak memberi nama tokohnya.
 - **Kenalan dengan Tokoh (`/play/ar/[storyId]`):** Menyapa karakter dalam mode Kamera AR maupun Latar Meja 2D interaktif dengan musik latar yang bisa dinyalakan/dimatikan.
-- **Baca Cerita 5 Bab (`/play/story/[storyId]`):** Cerita unik per karakter yang dihasilkan AI, dilengkapi fitur **Dengar Cerita** (suara natural per kalimat) dan **Baca Nyaring** (pengenalan suara berkelanjutan dengan batas diam otomatis 10 detik).
-- **Misi Cari Benda / Treasure Hunt (`/play/hunt/[storyId]/[chapterId]`):** Anak memfoto benda nyata di rumah sesuai petunjuk cerita, lalu AI memvalidasi kecocokan foto secara langsung.
+- **Baca Cerita 5 Bab (`/play/story/[storyId]`):** Cerita unik per karakter sesuai usia anak (BSKAP) yang dihasilkan AI, dilengkapi fitur **Dengar Cerita** (suara natural dengan *pre-fetch* latar belakang) dan **Baca Nyaring** (*manual-stop* sehingga anak bebas mengeja tanpa terpotong otomatis, disertai deteksi suara aktif agar kondisi hening tidak terhitung lulus).
+- **Misi Cari Benda / Treasure Hunt (`/play/hunt/[storyId]/[chapterId]`):** Anak memfoto benda nyata di rumah (benda umum maupun kategori ciri terbuka seperti *benda berbentuk bulat* atau *benda yang mengkilap*). Sebelum dikirim ke AI untuk validasi, wajah manusia pada foto **otomatis di-blur secara *on-device*** memakai MediaPipe BlazeFace agar wajah anak tidak pernah dikirim ke AI, sementara foto bersih (tanpa EXIF/GPS) tetap ditampilkan di album anak dan orang tua.
+- **Ringkasan Cerita Selesai (`/play/story/[storyId]/completed`):** Menampilkan polaroid tokoh selesai beserta 5 foto benda temuan Bab 1–5 yang dapat diketuk untuk membaca ulang tiap bab, tombol **Baca Lagi**, dan **Dengar Cerita** penuh.
 - **Latihan Kata Sulit (`/play/practice`):** Latihan mengucapkan kata yang belum dikuasai dengan pilihan kecepatan suara normal/pelan.
 
 ### Web Orang Tua (`/parent`)
-- **Masuk & Daftar Orang Tua (`/parent/login`):** Autentikasi akun orang tua (disertai validasi konfirmasi kata sandi) dan opsi **Mode Demo**.
+- **Masuk & Daftar Orang Tua (`/parent/login`):** Autentikasi akun orang tua disertai validasi konfirmasi kata sandi.
 - **Pairing Anak & Manajemen Profil (`/parent`):** Membuat kode pairing 6 digit, menyalin link anak, membuat ulang kode baru, serta mengelola profil anak.
-- **Galeri & Detail Cerita (`/parent/stories/[storyId]`):** Melihat seluruh cerita yang dibuat anak beserta foto hasil *Treasure Hunt* (termasuk foto yang sempat gagal jika diizinkan).
+- **Galeri & Detail Cerita (`/parent/stories/[storyId]`):** Melihat seluruh cerita yang dibuat anak beserta foto hasil *Treasure Hunt* (termasuk modal riwayat foto percobaan salah jika diizinkan).
 - **Progres Baca (`/parent/progress`):** Memantau ringkasan bacaan, pencarian cerita, serta daftar kata yang sudah dikuasai dan masih perlu dilatih.
-- **Pengaturan Privasi (`/parent/privacy`):** Kontrol penyimpanan foto gagal (*Simpan Foto Gagal*) dan data anak.
+- **Pengaturan Privasi (`/parent/privacy`):** Kontrol penyimpanan foto gagal (*Simpan Foto Gagal*), penghapusan metadata EXIF/GPS, serta hapus seluruh data anak.
 
 ---
 
@@ -33,7 +34,7 @@ Semua *library* dan *framework* pihak ketiga berikut digunakan sesuai lisensi ma
 | --- | --- | --- |
 | Framework & UI | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Framer Motion, Lucide React | MIT / ISC |
 | AI Vision, Story & Validasi Foto | Google Gemini API (`@google/genai` — `gemini-3.5-flash-lite`) | Apache-2.0 |
-| Privasi Wajah (Face Blur On-Device) | MediaPipe Tasks Vision (`@mediapipe/tasks-vision` + model lokal `blaze_face_short_range.tflite`) | Apache-2.0 |
+| Privasi Wajah untuk AI (*Face Blur On-Device*) | MediaPipe Tasks Vision (`@mediapipe/tasks-vision` + model lokal `blaze_face_short_range.tflite`) — mem-blur wajah pada salinan foto yang dikirim ke AI Vision | Apache-2.0 |
 | Text-to-Speech (TTS) | Microsoft Edge Neural TTS (`msedge-tts` — `id-ID-GadisNeural`, warm socket) dengan fallback Web Speech API | MIT |
 | Speech-to-Text (STT) | Web Speech API (`id-ID`) dengan fallback Gemini Audio Transcription (*blind verbatim*) | Native Browser API / Apache-2.0 |
 | Audio Latar & Efek Suara | Web Audio API (`sound-engine`) dengan *auto-ducking* saat narasi | Native Browser API |
@@ -129,8 +130,8 @@ Akses **`http://localhost:3000`** di browser:
 ## Cara Menguji Alur Lengkap (Orang Tua ↔ Anak)
 
 1. **Masuk ke Web Orang Tua (`/parent/login`)**
-   - Klik **Coba Mode Demo** (atau daftar/masuk dengan akun orang tua jika memakai Supabase).
-   - Pada bagian atas dashboard (`/parent`), lihat **Kode HP Anak** (pada mode demo default-nya adalah **`123456`**).
+   - Daftar atau masuk menggunakan email & kata sandi akun orang tua.
+   - Pada bagian atas dashboard (`/parent`), lihat **Kode HP Anak** 6 digit (atau klik **Buat Kode Baru**).
 
 2. **Masuk ke Aplikasi Anak (`/play`)**
    - Buka tab baru atau kunjungi `/play` (bisa juga lewat link dari dashboard orang tua).
@@ -139,8 +140,9 @@ Akses **`http://localhost:3000`** di browser:
 3. **Bermain & Belajar Bersama Karakter**
    - **Scan Karakter (`/play/scan`):** Foto atau upload gambar karakter, beri nama tokoh, lalu klik **Lanjut**.
    - **Kenalan AR (`/play/ar/[storyId]`):** Sapa karakter lewat kamera AR atau mode Latar Meja 2D, lalu klik **Mulai Cerita**.
-   - **Baca Cerita (`/play/story/[storyId]`):** Ketuk **Dengar Cerita** untuk mendengarkan narasi, lalu ketuk **Baca Nyaring** dan bacakan teksnya dengan suara.
+   - **Baca Cerita (`/play/story/[storyId]`):** Ketuk **Dengar Cerita** untuk mendengarkan narasi, lalu ketuk **Baca Nyaring**, bacakan teksnya dengan suara, dan ketuk **Stop** jika sudah selesai.
    - **Cari Benda (`/play/hunt/[storyId]/[chapterId]`):** Foto benda di sekitar rumah sesuai ajakan di akhir bab untuk membuka bab berikutnya.
+   - **Cerita Selesai (`/play/story/[storyId]/completed`):** Setelah Bab 5 selesai, anak dapat melihat 5 foto temuannya, membaca ulang bab tertentu, atau mendengarkan seluruh cerita.
    - **Latihan Kata (`/play/practice`):** Latih kata yang masih sulit dengan tombol **Dengar Normal**, **Dengar Pelan**, dan **Ucapkan**.
 
 4. **Pantau Progres di Web Orang Tua (`/parent`)**
@@ -155,9 +157,10 @@ Akses **`http://localhost:3000`** di browser:
 - `/play/scan` — Foto/Upload & Penamaan Karakter
 - `/play/ar/[storyId]` — Perkenalan Tokoh (AR & Latar Meja 2D)
 - `/play/story/[storyId]` — Cerita Interaktif & Baca Nyaring 5 Bab
+- `/play/story/[storyId]/completed` — Ringkasan Cerita Selesai & Album 5 Foto Temuan
 - `/play/hunt/[storyId]/[chapterId]` — Misi Foto Benda (*Treasure Hunt*)
 - `/play/practice` — Latihan Kata Sulit
-- `/parent/login` — Masuk / Daftar Orang Tua & Mode Demo
+- `/parent/login` — Masuk / Daftar Orang Tua
 - `/parent` — Dashboard Galeri Cerita & Manajemen Kode/Profil Anak
 - `/parent/stories/[storyId]` — Detail Cerita & Riwayat Foto Temuan
 - `/parent/progress` — Progres Membaca & Penguasaan Kata
