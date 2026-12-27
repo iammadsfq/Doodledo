@@ -4,24 +4,25 @@ import Link from "next/link";
 import { use, useCallback, useEffect, useMemo, useState } from "react";
 import { CharacterSprite } from "@/components/play/CharacterSprite";
 import { useSpeechRecognition } from "@/components/play/useSpeechRecognition";
-import { prefetchIndonesian, speakIndonesian } from "@/lib/speech/tts";
+import {
+  prefetchIndonesian,
+  speakIndonesian,
+  stopSpeaking,
+} from "@/lib/speech/tts";
 import { soundEngine } from "@/lib/audio/sound-engine";
 import { SoundToggleButton } from "@/components/play/PlaySoundController";
-import { normalizeWord, READING_PASS_THRESHOLD } from "@/lib/speech/evaluator";
+import {
+  evaluateLiveReading,
+  normalizeWord,
+  READING_PASS_THRESHOLD,
+} from "@/lib/speech/evaluator";
+import { CHAPTER_STAGE_LABELS } from "@/lib/story/stages";
 import type {
   CharacterAnimState,
   Story,
   StoryChapter,
   WordEvalResult,
 } from "@/types/doodledo";
-
-const CHAPTER_STAGE_LABELS: Record<number, string> = {
-  1: "Orientasi",
-  2: "Komplikasi",
-  3: "Eskalasi",
-  4: "Klimaks",
-  5: "Resolusi",
-};
 
 export default function StoryChapterPage({
   params,
@@ -71,6 +72,12 @@ export default function StoryChapterPage({
     if (!chapter?.storyText) return;
     void prefetchIndonesian(chapter.storyText, { rate: 0.85 });
   }, [chapter?.id, chapter?.storyText]);
+
+  useEffect(() => {
+    return () => {
+      stopSpeaking();
+    };
+  }, []);
 
   const evalResult = useMemo(() => {
     if (!chapter) return null;
@@ -148,6 +155,12 @@ export default function StoryChapterPage({
 
   const displayTokens = useMemo(() => {
     if (!chapter) return [];
+    // Live word-by-word highlighting while child is reading or right after Stop while saving
+    if (stt.isListening || stt.isProcessing || saving) {
+      return evaluateLiveReading(chapter.storyText, stt.transcript, {
+        characterName: story?.characterName,
+      });
+    }
     if (evalResult?.wordResults.length) return evalResult.wordResults;
     return chapter.storyText
       .trim()
@@ -155,9 +168,17 @@ export default function StoryChapterPage({
       .map((word) => ({
         word,
         normalized: normalizeWord(word),
-        status: undefined as "correct" | "missed" | undefined,
+        status: "pending" as const,
       }));
-  }, [chapter, evalResult]);
+  }, [
+    chapter,
+    evalResult,
+    saving,
+    story?.characterName,
+    stt.isListening,
+    stt.isProcessing,
+    stt.transcript,
+  ]);
 
   if (!story || !chapter) {
     return (
@@ -314,13 +335,18 @@ export default function StoryChapterPage({
           <div className="flex flex-wrap gap-x-1.5 gap-y-2 font-kid text-[22.5px] leading-[1.48] text-[#3a2316]">
             {displayTokens.map((item, idx) => {
               const isClue = clueWordSet.has(item.normalized);
-              const tokenClass = isClue
-                ? "rounded-[7px] bg-[#ffc83d] px-1.5 font-bold text-[#3a2316]"
-                : item.status === "correct"
-                  ? "rounded-[7px] bg-[#ddf3c8] px-1 text-[#23641a]"
-                  : item.status === "missed"
-                    ? "rounded-[7px] bg-[#ffe0c2] px-1 text-[#97380b] underline decoration-[#c75f1b] decoration-wavy decoration-2 underline-offset-4"
-                    : "rounded-[7px] px-0.5 hover:bg-[#f2ddb0]/60";
+              const tokenClass =
+                item.status === "correct"
+                  ? isClue
+                    ? "rounded-[7px] bg-[#ddf3c8] px-1.5 font-bold text-[#23641a] ring-2 ring-[#ffc83d]"
+                    : "rounded-[7px] bg-[#ddf3c8] px-1 text-[#23641a]"
+                  : item.status === "skipped"
+                    ? "rounded-[7px] bg-[#e6dfd1] px-1 text-[#8a7d6d]"
+                    : isClue
+                      ? "rounded-[7px] bg-[#ffc83d] px-1.5 font-bold text-[#3a2316]"
+                      : item.status === "missed"
+                        ? "rounded-[7px] bg-[#ffe0c2] px-1 text-[#97380b] underline decoration-[#c75f1b] decoration-wavy decoration-2 underline-offset-4"
+                        : "rounded-[7px] px-0.5 hover:bg-[#f2ddb0]/60";
 
               return (
                 <button
@@ -402,7 +428,10 @@ export default function StoryChapterPage({
               <button
                 type="button"
                 disabled={saving || stt.isProcessing}
-                onClick={() => stt.start()}
+                onClick={() => {
+                  stopSpeaking();
+                  void stt.start();
+                }}
                 className="flex h-[56px] items-center justify-center gap-2 rounded-[18px] border-4 border-[#3a2316] bg-[#f58a42] pb-1 font-display text-[20px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#c75f1b] transition-transform active:translate-y-[2px] disabled:opacity-60"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -434,7 +463,14 @@ export default function StoryChapterPage({
             <button
               type="button"
               disabled={saving || stt.isProcessing}
-              onClick={() => (stt.isListening ? stt.stop() : stt.start())}
+              onClick={() => {
+                if (stt.isListening) {
+                  stt.stop();
+                } else {
+                  stopSpeaking();
+                  void stt.start();
+                }
+              }}
               className={
                 stt.isListening
                   ? "flex h-[92px] w-full items-center justify-center gap-3 rounded-full border-[5px] border-[#3a2316] bg-[#c93a28] pb-2 font-display text-[32px] text-white shadow-[0_5px_0_#3a2316,inset_0_-9px_0_0_#8f2418] transition-transform active:translate-y-[2px]"

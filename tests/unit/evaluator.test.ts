@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  evaluateLiveReading,
   evaluateReading,
   evaluateSingleWord,
   normalizeWord,
@@ -59,5 +60,35 @@ describe("speech evaluator (Duolingo intelligibility-inspired)", () => {
     expect(evaluateSingleWord("sendok", "itu sendo")).toBe(true);
     expect(evaluateSingleWord("bermain", "ber main")).toBe(true);
     expect(evaluateSingleWord("lampu", "buku")).toBe(false);
+  });
+
+  it("highlights spoken words live in order, marks skipped earlier words gray, and allows backtracking", () => {
+    const story = "Malam ini Gigo mencari lampu terang.";
+
+    // Child reads "Malam" then skips "ini" and reads "Gigo"
+    const liveSkipped = evaluateLiveReading(story, "malam gigo", {
+      characterName: "Gigo",
+    });
+    expect(liveSkipped.map((w) => w.status)).toEqual([
+      "correct",
+      "skipped",
+      "correct",
+      "pending",
+      "pending",
+      "pending",
+    ]);
+
+    // Child goes back and says "ini" -> previously skipped word upgrades to green
+    const liveRescued = evaluateLiveReading(story, "malam gigo ini mencari", {
+      characterName: "Gigo",
+    });
+    expect(liveRescued.map((w) => w.status)).toEqual([
+      "correct",
+      "correct",
+      "correct",
+      "correct",
+      "pending",
+      "pending",
+    ]);
   });
 });

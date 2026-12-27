@@ -1,14 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { use, useEffect, useRef, useState } from "react";
+import { use, useCallback, useEffect, useRef, useState } from "react";
 import { PlayHeader } from "@/components/play/PlayHeader";
 import { CharacterSprite } from "@/components/play/CharacterSprite";
+import { openBackCameraStream } from "@/lib/media/camera";
 import {
   preloadFaceDetector,
   sanitizeFindingPhoto,
 } from "@/lib/media/face-blur";
-import { speakIndonesian } from "@/lib/speech/tts";
+import { useImagePaste } from "@/lib/media/useImagePaste";
+import {
+  prefetchIndonesian,
+  speakIndonesian,
+  stopSpeaking,
+} from "@/lib/speech/tts";
 import { soundEngine } from "@/lib/audio/sound-engine";
 import type {
   HuntValidationResult,
@@ -36,9 +42,15 @@ export default function TreasureHuntPage({
     storyCompleted: boolean;
   } | null>(null);
   const [hintLevel, setHintLevel] = useState(1);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
+    mountedRef.current = true;
     void preloadFaceDetector();
+    return () => {
+      mountedRef.current = false;
+      stopSpeaking();
+    };
   }, []);
 
   useEffect(() => {
@@ -68,17 +80,7 @@ export default function TreasureHuntPage({
         return;
       }
       try {
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: { ideal: "environment" } },
-            audio: false,
-          });
-        } catch {
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: true,
-            audio: false,
-          });
-        }
+        stream = await openBackCameraStream();
         if (!active) {
           stream.getTracks().forEach((t) => t.stop());
           return;
@@ -102,46 +104,70 @@ export default function TreasureHuntPage({
     };
   }, [readyForCamera]);
 
-  const submitPhoto = async (source: File | string) => {
-    if (!story || !chapter) return;
-    setValidating(true);
-    setResult(null);
+  const submitPhoto = useCallback(
+    async (source: File | string) => {
+      if (!story || !chapter) return;
+      stopSpeaking();
+      setValidating(true);
+      setResult(null);
 
-    try {
-      const cleanDataUrl =
-        typeof source === "string" && source.startsWith("/demo/")
-          ? source
-          : (await sanitizeFindingPhoto(source)).dataUrl;
+      try {
+        const cleanDataUrl =
+          typeof source === "string" && source.startsWith("/demo/")
+            ? source
+            : (await sanitizeFindingPhoto(source)).dataUrl;
 
-      setCapturedPhoto(cleanDataUrl);
+        if (!mountedRef.current) return;
+        setCapturedPhoto(cleanDataUrl);
 
-      const res = await fetch("/api/ai/validate-finding", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          storyId: story.id,
-          chapterId: chapter.id,
-          imageDataUrl: cleanDataUrl,
-        }),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as {
-          validation: HuntValidationResult;
-          storyCompleted: boolean;
-        };
-        setResult(data);
-        setHintLevel(1);
-        if (data.validation.matched) {
-          soundEngine.playCelebration();
-        } else {
-          soundEngine.playGentleRetry();
+        const res = await fetch("/api/ai/validate-finding", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            storyId: story.id,
+            chapterId: chapter.id,
+            imageDataUrl: cleanDataUrl,
+          }),
+        });
+        if (!mountedRef.current) return;
+        if (res.ok) {
+          const data = (await res.json()) as {
+            validation: HuntValidationResult;
+            storyCompleted: boolean;
+          };
+
+          // Warm TTS audio briefly before revealing the result card so voice & text appear together
+          if (data.validation.feedback) {
+            await Promise.race([
+              prefetchIndonesian(data.validation.feedback),
+              new Promise<void>((resolve) => window.setTimeout(resolve, 1200)),
+            ]);
+          }
+          if (!mountedRef.current) return;
+
+          setResult(data);
+          setHintLevel(1);
+          if (data.validation.matched) {
+            soundEngine.playCelebration();
+          } else {
+            soundEngine.playGentleRetry();
+          }
+          void speakIndonesian(data.validation.feedback);
         }
-        speakIndonesian(data.validation.feedback);
+      } finally {
+        if (mountedRef.current) setValidating(false);
       }
-    } finally {
-      setValidating(false);
-    }
-  };
+    },
+    [story, chapter],
+  );
+
+  const handlePastedFinding = useCallback(
+    (file: File) => {
+      void submitPhoto(file);
+    },
+    [submitPhoto],
+  );
+  useImagePaste(readyForCamera, handlePastedFinding);
 
   const handleCapture = () => {
     const video = videoRef.current;
@@ -280,6 +306,7 @@ export default function TreasureHuntPage({
               <div className="flex flex-col gap-3">
                 <Link
                   href="/play"
+                  onClick={() => stopSpeaking()}
                   className="flex h-[78px] w-full items-center justify-center gap-2.5 rounded-[18px] border-4 border-[#3a2316] bg-[#74c947] pb-1 font-display text-[30px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#4e9c2b] transition-transform active:translate-y-[2px]"
                 >
                   <span>Kembali ke Ceritaku</span>
@@ -288,6 +315,7 @@ export default function TreasureHuntPage({
             ) : (
               <Link
                 href={`/play/story/${story.id}`}
+                onClick={() => stopSpeaking()}
                 className="flex h-[78px] w-full items-center justify-center gap-2.5 rounded-[18px] border-4 border-[#3a2316] bg-[#74c947] pb-1 font-display text-[30px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#4e9c2b] transition-transform active:translate-y-[2px]"
               >
                 <span>Bab Berikutnya</span>
@@ -389,6 +417,7 @@ export default function TreasureHuntPage({
           <button
             type="button"
             onClick={() => {
+              stopSpeaking();
               setResult(null);
               setCapturedPhoto(null);
             }}
@@ -407,9 +436,19 @@ export default function TreasureHuntPage({
     );
   }
 
-  // 6. Cari & Foto Benda (Live Camera Viewfinder)
+  // 6. Cari & Foto Benda (Live Camera Viewfinder + drag-drop support)
   return (
-    <div className="relative flex flex-1 flex-col bg-[#555168]">
+    <div
+      className="relative flex flex-1 flex-col bg-[#555168]"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault();
+        const file = Array.from(e.dataTransfer.files).find((f) =>
+          f.type.startsWith("image/"),
+        );
+        if (file) void submitPhoto(file);
+      }}
+    >
       <PlayHeader title="Cari bendanya!" backHref={`/play/story/${story.id}`} />
 
       <main className="relative flex flex-1 flex-col overflow-hidden">

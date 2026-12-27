@@ -232,6 +232,149 @@ export function evaluateReading(
   };
 }
 
+export type LiveWordStatus = "correct" | "skipped" | "pending";
+
+export interface LiveWordEvalResult {
+  word: string;
+  normalized: string;
+  status: LiveWordStatus;
+}
+
+/**
+ * Order-aware realtime alignment while the child is actively speaking:
+ * - Words matched in order turn "correct" (green) immediately.
+ * - Words before the farthest matched word that have not been spoken turn "skipped" (gray).
+ * - Words after the current reading frontier stay "pending".
+ * - If the child backtracks to pronounce a previously skipped word, it upgrades to "correct".
+ */
+export function evaluateLiveReading(
+  storyText: string,
+  liveTranscript: string,
+  options?: EvaluateReadingOptions,
+): LiveWordEvalResult[] {
+  const expectedTokens = storyText
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  const spokenTokens = liveTranscript
+    .trim()
+    .split(/\s+/)
+    .map(normalizeWord)
+    .filter(Boolean);
+
+  if (spokenTokens.length === 0) {
+    return expectedTokens.map((word) => ({
+      word,
+      normalized: normalizeWord(word),
+      status: "pending",
+    }));
+  }
+
+  const customNameSet = new Set(
+    (options?.characterName ?? "")
+      .trim()
+      .split(/\s+/)
+      .map(normalizeWord)
+      .filter((w) => w.length >= 3),
+  );
+
+  const matchedExpected = new Array<boolean>(expectedTokens.length).fill(false);
+  const usedSpoken = new Set<number>();
+  let expectedCursor = 0;
+
+  for (let s = 0; s < spokenTokens.length; s++) {
+    if (usedSpoken.has(s)) continue;
+    const spk = spokenTokens[s];
+    const spkPair =
+      s + 1 < spokenTokens.length && !usedSpoken.has(s + 1)
+        ? spk + spokenTokens[s + 1]
+        : "";
+
+    let foundExp = -1;
+    let consumedTwo = false;
+
+    // 1. Prefer forward order within a lookahead window (handles skipped words cleanly)
+    const forwardEnd = Math.min(expectedTokens.length, expectedCursor + 6);
+    for (let e = expectedCursor; e < forwardEnd; e++) {
+      if (matchedExpected[e]) continue;
+      const expNorm = normalizeWord(expectedTokens[e]);
+      if (!expNorm) continue;
+      const isName = customNameSet.has(expNorm);
+      if (childFriendlyMatch(expNorm, spk, isName)) {
+        foundExp = e;
+        break;
+      }
+      if (spkPair && childFriendlyMatch(expNorm, spkPair, isName)) {
+        foundExp = e;
+        consumedTwo = true;
+        break;
+      }
+    }
+
+    // 2. Allow backtracking to rescue a previously skipped word
+    if (foundExp === -1) {
+      for (let e = 0; e < expectedCursor; e++) {
+        if (matchedExpected[e]) continue;
+        const expNorm = normalizeWord(expectedTokens[e]);
+        if (!expNorm) continue;
+        const isName = customNameSet.has(expNorm);
+        if (childFriendlyMatch(expNorm, spk, isName)) {
+          foundExp = e;
+          break;
+        }
+        if (spkPair && childFriendlyMatch(expNorm, spkPair, isName)) {
+          foundExp = e;
+          consumedTwo = true;
+          break;
+        }
+      }
+    }
+
+    // 3. Handle ASR merging adjacent words into one spoken token (e.g. "inijumbo")
+    if (foundExp === -1 && spk.length >= 5) {
+      for (let e = expectedCursor; e < forwardEnd; e++) {
+        if (matchedExpected[e]) continue;
+        const expNorm = normalizeWord(expectedTokens[e]);
+        if (expNorm.length >= 3 && spk.includes(expNorm)) {
+          matchedExpected[e] = true;
+          expectedCursor = Math.max(expectedCursor, e + 1);
+        }
+      }
+      usedSpoken.add(s);
+      continue;
+    }
+
+    if (foundExp !== -1) {
+      matchedExpected[foundExp] = true;
+      usedSpoken.add(s);
+      if (consumedTwo) usedSpoken.add(s + 1);
+      expectedCursor = Math.max(expectedCursor, foundExp + 1);
+    }
+  }
+
+  let farthestMatched = -1;
+  for (let i = expectedTokens.length - 1; i >= 0; i--) {
+    if (matchedExpected[i]) {
+      farthestMatched = i;
+      break;
+    }
+  }
+
+  return expectedTokens.map((word, idx) => {
+    const normalized = normalizeWord(word);
+    if (!normalized) {
+      return { word, normalized: "", status: "correct" };
+    }
+    if (matchedExpected[idx]) {
+      return { word, normalized, status: "correct" };
+    }
+    if (idx < farthestMatched) {
+      return { word, normalized, status: "skipped" };
+    }
+    return { word, normalized, status: "pending" };
+  });
+}
+
 export function evaluateSingleWord(
   targetWord: string,
   transcript: string,

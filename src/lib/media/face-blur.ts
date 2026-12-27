@@ -1,6 +1,10 @@
 "use client";
 
-import { fileToDataUrl, stripExifAndCompress } from "@/lib/media/image-processor";
+import {
+  fileToDataUrl,
+  loadImage,
+  stripExifAndCompress,
+} from "@/lib/media/image-processor";
 
 export interface FaceBox {
   originX: number;
@@ -26,16 +30,6 @@ type FaceDetectorInstance = {
 };
 
 let detectorPromise: Promise<FaceDetectorInstance | null> | null = null;
-
-function loadImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("Failed to load image"));
-    img.src = src;
-  });
-}
 
 function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
   return new Promise((resolve) => {

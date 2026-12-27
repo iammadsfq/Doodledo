@@ -1,47 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParentWorkspace } from "@/components/parent/ParentWorkspaceContext";
-
-const HOLD_DURATION_MS = 3000;
+import { useHoldAction } from "@/components/shared/useHoldAction";
 
 export default function ParentPrivacyPage() {
   const { data, refresh } = useParentWorkspace();
   const [updating, setUpdating] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [holdProgress, setHoldProgress] = useState(0);
   const [deletedBanner, setDeletedBanner] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-
-  const holdRafRef = useRef<number | null>(null);
-  const holdStartRef = useRef<number | null>(null);
-  const activePointerIdRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (holdRafRef.current) cancelAnimationFrame(holdRafRef.current);
-    };
-  }, []);
-
-  if (!data) return null;
-  const { settings } = data;
-
-  const toggleSetting = async (
-    key: "stripGpsMetadata" | "deleteRawPhotos",
-    nextVal: boolean
-  ) => {
-    setUpdating(true);
-    try {
-      await fetch("/api/parent/privacy", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ [key]: nextVal }),
-      });
-      await refresh();
-    } finally {
-      setUpdating(false);
-    }
-  };
 
   const handleDeleteAll = async () => {
     if (deleting) return;
@@ -61,56 +29,34 @@ export default function ParentPrivacyPage() {
       setDeleteError("Koneksi terputus saat menghapus data. Coba lagi.");
     } finally {
       setDeleting(false);
-      setHoldProgress(0);
     }
   };
 
-  const startHold = (e: React.PointerEvent<HTMLButtonElement>) => {
-    if (deleting) return;
-    if (e.button !== 0 && e.pointerType === "mouse") return;
-    activePointerIdRef.current = e.pointerId;
+  const { holdProgress, holdButtonProps } = useHoldAction({
+    durationMs: 3000,
+    disabled: deleting,
+    onStart: () => setDeleteError(null),
+    onComplete: handleDeleteAll,
+  });
+
+  if (!data) return null;
+  const { settings } = data;
+
+  const toggleSetting = async (
+    key: "stripGpsMetadata" | "deleteRawPhotos",
+    nextVal: boolean
+  ) => {
+    setUpdating(true);
     try {
-      e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore if pointer capture is unavailable
+      await fetch("/api/parent/privacy", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ [key]: nextVal }),
+      });
+      await refresh();
+    } finally {
+      setUpdating(false);
     }
-    setDeleteError(null);
-    if (holdRafRef.current) cancelAnimationFrame(holdRafRef.current);
-    holdStartRef.current = performance.now();
-    const tick = (now: number) => {
-      if (holdStartRef.current === null) return;
-      const pct = Math.min(
-        100,
-        ((now - holdStartRef.current) / HOLD_DURATION_MS) * 100
-      );
-      setHoldProgress(pct);
-      if (pct >= 100) {
-        holdStartRef.current = null;
-        holdRafRef.current = null;
-        activePointerIdRef.current = null;
-        void handleDeleteAll();
-      } else {
-        holdRafRef.current = requestAnimationFrame(tick);
-      }
-    };
-    holdRafRef.current = requestAnimationFrame(tick);
-  };
-
-  const cancelHold = (e?: React.PointerEvent<HTMLButtonElement>) => {
-    if (
-      e &&
-      activePointerIdRef.current !== null &&
-      e.pointerId !== activePointerIdRef.current
-    ) {
-      return;
-    }
-    activePointerIdRef.current = null;
-    holdStartRef.current = null;
-    if (holdRafRef.current) {
-      cancelAnimationFrame(holdRafRef.current);
-      holdRafRef.current = null;
-    }
-    setHoldProgress(0);
   };
 
   return (
@@ -215,12 +161,7 @@ export default function ParentPrivacyPage() {
         <button
           type="button"
           disabled={deleting}
-          onPointerDown={startHold}
-          onPointerUp={cancelHold}
-          onPointerCancel={cancelHold}
-          onLostPointerCapture={cancelHold}
-          onContextMenu={(e) => e.preventDefault()}
-          style={{ WebkitTouchCallout: "none", WebkitUserSelect: "none" }}
+          {...holdButtonProps}
           className="relative flex h-[56px] shrink-0 touch-none select-none items-center justify-center overflow-hidden rounded-[14px] border-[3px] border-[#3a2316] bg-[#c93a28] px-7 pb-0.5 font-display text-[20px] text-white shadow-[0_4px_0_#3a2316,inset_0_-5px_0_0_#8f2418] disabled:opacity-60"
         >
           <span

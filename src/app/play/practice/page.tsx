@@ -4,7 +4,11 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PlayHeader } from "@/components/play/PlayHeader";
 import { useSpeechRecognition } from "@/components/play/useSpeechRecognition";
-import { prefetchIndonesian, speakIndonesian } from "@/lib/speech/tts";
+import {
+  prefetchIndonesian,
+  speakIndonesian,
+  stopSpeaking,
+} from "@/lib/speech/tts";
 import { soundEngine } from "@/lib/audio/sound-engine";
 import { evaluateSingleWord } from "@/lib/speech/evaluator";
 import type { PracticeWord } from "@/types/doodledo";
@@ -342,7 +346,14 @@ export default function PracticeWordsPage() {
               <button
                 type="button"
                 disabled={stt.isProcessing}
-                onClick={() => (stt.isListening ? stt.stop() : stt.start())}
+                onClick={() => {
+                  if (stt.isListening) {
+                    stt.stop();
+                  } else {
+                    stopSpeaking();
+                    void stt.start();
+                  }
+                }}
                 className={
                   stt.isListening
                     ? "flex h-[92px] w-full items-center justify-center gap-3 rounded-full border-[5px] border-[#3a2316] bg-[#c93a28] pb-2 font-display text-[32px] text-white shadow-[0_5px_0_#3a2316,inset_0_-9px_0_0_#8f2418] transition-transform active:translate-y-[2px]"

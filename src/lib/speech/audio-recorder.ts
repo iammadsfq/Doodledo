@@ -1,13 +1,8 @@
 "use client";
 
-export interface RecordedAudio {
-  blob: Blob;
-  pcm16k: Float32Array;
-}
-
 /**
- * Decodes any browser-recorded audio Blob (webm/ogg/mp4) into 16kHz mono Float32Array PCM
- * required by Whisper ONNX models.
+ * Decodes a browser-recorded audio Blob (webm/ogg/mp4) into 16kHz mono PCM
+ * for quick silence/audibility checks before uploading to ASR.
  */
 export async function decodeBlobTo16kMono(blob: Blob): Promise<Float32Array> {
   const arrayBuffer = await blob.arrayBuffer();

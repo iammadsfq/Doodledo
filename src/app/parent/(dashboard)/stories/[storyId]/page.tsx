@@ -1,20 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { use, useEffect, useRef, useState } from "react";
+import { use, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ChevronLeft, Trash2, X } from "lucide-react";
 import { useParentWorkspace } from "@/components/parent/ParentWorkspaceContext";
+import { useHoldAction } from "@/components/shared/useHoldAction";
 import { normalizeWord } from "@/lib/speech/evaluator";
+import { CHAPTER_STAGE_LABELS } from "@/lib/story/stages";
 import type { StoryChapter } from "@/types/doodledo";
-
-const CHAPTER_STAGES: Record<number, string> = {
-  1: "Orientasi",
-  2: "Komplikasi",
-  3: "Eskalasi",
-  4: "Klimaks",
-  5: "Resolusi",
-};
 
 const STACK_OFFSETS = [
   "-rotate-6 -translate-x-2 translate-y-1.5",
@@ -22,8 +16,6 @@ const STACK_OFFSETS = [
   "-rotate-3 -translate-x-1 -translate-y-1",
   "rotate-3 translate-x-1.5 -translate-y-0.5",
 ];
-
-const HOLD_DURATION_MS = 3000;
 
 export default function ParentStoryDetailPage({
   params,
@@ -38,18 +30,27 @@ export default function ParentStoryDetailPage({
   const [selectedChapter, setSelectedChapter] = useState<StoryChapter | null>(
     null
   );
-  const [holdProgress, setHoldProgress] = useState(0);
   const [deleting, setDeleting] = useState(false);
-  const holdRafRef = useRef<number | null>(null);
-  const holdStartRef = useRef<number | null>(null);
 
   const story = data?.stories.find((s) => s.id === Number(storyId));
 
-  useEffect(() => {
-    return () => {
-      if (holdRafRef.current) cancelAnimationFrame(holdRafRef.current);
-    };
-  }, []);
+  const executeDelete = async () => {
+    if (!story || deleting) return;
+    setDeleting(true);
+    try {
+      await fetch(`/api/parent/stories/${story.id}`, { method: "DELETE" });
+      await refresh();
+      router.push("/parent");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const { holdProgress, cancelHold, holdButtonProps } = useHoldAction({
+    durationMs: 3000,
+    disabled: deleting,
+    onComplete: executeDelete,
+  });
 
   if (!data) return null;
 
@@ -69,47 +70,6 @@ export default function ParentStoryDetailPage({
       </div>
     );
   }
-
-  const executeDelete = async () => {
-    if (deleting) return;
-    setDeleting(true);
-    try {
-      await fetch(`/api/parent/stories/${story.id}`, { method: "DELETE" });
-      await refresh();
-      router.push("/parent");
-    } finally {
-      setDeleting(false);
-    }
-  };
-
-  const startHold = () => {
-    if (deleting) return;
-    holdStartRef.current = performance.now();
-    const tick = (now: number) => {
-      if (holdStartRef.current === null) return;
-      const pct = Math.min(
-        100,
-        ((now - holdStartRef.current) / HOLD_DURATION_MS) * 100
-      );
-      setHoldProgress(pct);
-      if (pct >= 100) {
-        holdStartRef.current = null;
-        void executeDelete();
-      } else {
-        holdRafRef.current = requestAnimationFrame(tick);
-      }
-    };
-    holdRafRef.current = requestAnimationFrame(tick);
-  };
-
-  const cancelHold = () => {
-    holdStartRef.current = null;
-    if (holdRafRef.current) {
-      cancelAnimationFrame(holdRafRef.current);
-      holdRafRef.current = null;
-    }
-    setHoldProgress(0);
-  };
 
   const formattedDate = new Date(story.createdAt).toLocaleDateString("id-ID", {
     day: "numeric",
@@ -200,7 +160,7 @@ export default function ParentStoryDetailPage({
         {(story.chapters ?? []).map((ch, idx) => {
           const clueNorm = normalizeWord(ch.clueHighlight);
           const stageLabel =
-            CHAPTER_STAGES[ch.chapterNumber] ?? `Bab ${ch.chapterNumber}`;
+            CHAPTER_STAGE_LABELS[ch.chapterNumber] ?? `Bab ${ch.chapterNumber}`;
           const tiltClass = idx % 2 === 0 ? "-rotate-1" : "rotate-1";
           const failedCount = Math.max(
             0,
@@ -477,11 +437,8 @@ export default function ParentStoryDetailPage({
               <button
                 type="button"
                 disabled={deleting}
-                onPointerDown={startHold}
-                onPointerUp={cancelHold}
-                onPointerLeave={cancelHold}
-                onPointerCancel={cancelHold}
-                className="relative flex h-[56px] w-full select-none items-center justify-center overflow-hidden rounded-[14px] border-[3px] border-[#3a2316] bg-[#c93a28] pb-0.5 font-display text-[20px] text-white shadow-[0_4px_0_#3a2316,inset_0_-5px_0_0_#8f2418]"
+                {...holdButtonProps}
+                className="relative flex h-[56px] w-full touch-none select-none items-center justify-center overflow-hidden rounded-[14px] border-[3px] border-[#3a2316] bg-[#c93a28] pb-0.5 font-display text-[20px] text-white shadow-[0_4px_0_#3a2316,inset_0_-5px_0_0_#8f2418]"
               >
                 <span
                   aria-hidden="true"

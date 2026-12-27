@@ -6,7 +6,8 @@ import { Box } from "lucide-react";
 import { CharacterSprite } from "@/components/play/CharacterSprite";
 import { SoundToggleButton } from "@/components/play/PlaySoundController";
 import { Character3DViewer } from "@/components/play/Character3DViewer";
-import { speakIndonesian } from "@/lib/speech/tts";
+import { openBackCameraStream } from "@/lib/media/camera";
+import { speakIndonesian, stopSpeaking } from "@/lib/speech/tts";
 import type { CharacterAnimState, Story } from "@/types/doodledo";
 
 export default function ArCharacterPage({
@@ -23,6 +24,12 @@ export default function ArCharacterPage({
   const [animState, setAnimState] = useState<CharacterAnimState>("idle");
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
   const [pos, setPos] = useState({ x: 0, y: 0 });
+
+  useEffect(() => {
+    return () => {
+      stopSpeaking();
+    };
+  }, []);
 
   useEffect(() => {
     fetch(`/api/child/stories/${storyId}`)
@@ -45,17 +52,7 @@ export default function ArCharacterPage({
         return;
       }
       try {
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: { ideal: "environment" } },
-            audio: false,
-          });
-        } catch {
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: true,
-            audio: false,
-          });
-        }
+        stream = await openBackCameraStream();
         if (!active) {
           stream.getTracks().forEach((t) => t.stop());
           return;

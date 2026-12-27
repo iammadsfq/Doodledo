@@ -1,14 +1,6 @@
 import type { TargetAndTransition } from "framer-motion";
 import type { CharacterAnimState, MotionArchetype } from "@/types/doodledo";
 
-export const ARCHETYPE_LABELS: Record<MotionArchetype, string> = {
-  flyer: "Flyer",
-  bouncy: "Bouncy",
-  walker: "Walker",
-  roller: "Roller",
-  floater: "Floater",
-};
-
 export function getCharacterMotion(
   archetype: MotionArchetype,
   state: CharacterAnimState,

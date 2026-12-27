@@ -1,17 +1,19 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, Pencil } from "lucide-react";
 import { PlayHeader } from "@/components/play/PlayHeader";
 import { CharacterSprite } from "@/components/play/CharacterSprite";
 import { DrawingCanvas } from "@/components/play/DrawingCanvas";
 import { useSpeechRecognition } from "@/components/play/useSpeechRecognition";
+import { openBackCameraStream } from "@/lib/media/camera";
 import { removePaperBackgroundAndCrop } from "@/lib/media/image-processor";
+import { useImagePaste } from "@/lib/media/useImagePaste";
 import { soundEngine } from "@/lib/audio/sound-engine";
 import type { CharacterAnalysis, MotionArchetype } from "@/types/doodledo";
 
-type ScanStep = "camera" | "draw" | "preview" | "generating";
+type ScanStep = "camera" | "draw" | "analyzing" | "preview" | "generating";
 
 export default function ScanCharacterPage() {
   const router = useRouter();
@@ -31,20 +33,16 @@ export default function ScanCharacterPage() {
   const [dominantColors, setDominantColors] = useState<string[]>(["#8b6be8"]);
   const [visualTraits, setVisualTraits] = useState<string[]>([]);
   const [mood, setMood] = useState<string>("ceria");
-  const [suggestedNames, setSuggestedNames] = useState<string[]>([
-    "Gigo",
-    "Bubu",
-    "Momo",
-  ]);
-  const [analyzing, setAnalyzing] = useState(false);
+  const [suggestedNames, setSuggestedNames] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const voiceName = useSpeechRecognition({
     onFinalTranscript: (text) => {
       const firstWord = text.trim().split(/\s+/)[0] ?? "";
       if (firstWord) {
+        const clean = firstWord.slice(0, 9);
         setCharacterName(
-          firstWord.charAt(0).toUpperCase() + firstWord.slice(1).toLowerCase()
+          clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase()
         );
       }
     },
@@ -61,18 +59,7 @@ export default function ScanCharacterPage() {
         return;
       }
       try {
-        let stream: MediaStream;
-        try {
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: { ideal: "environment" } },
-            audio: false,
-          });
-        } catch {
-          stream = await navigator.mediaDevices.getUserMedia({
-            video: true,
-            audio: false,
-          });
-        }
+        const stream = await openBackCameraStream();
         if (!active) {
           stream.getTracks().forEach((t) => t.stop());
           return;
@@ -95,57 +82,74 @@ export default function ScanCharacterPage() {
     };
   }, [step]);
 
-  const processAndAnalyze = async (
-    source: File | string,
-    options?: { skipBackgroundRemoval?: boolean; origin?: "camera" | "draw" },
-  ) => {
-    setProcessing(true);
-    setError(null);
-    if (options?.origin) setCaptureOrigin(options.origin);
-    try {
-      const cleaned =
-        options?.skipBackgroundRemoval ||
-        (typeof source === "string" && source.startsWith("/demo/"))
-          ? (source as string)
-          : await removePaperBackgroundAndCrop(source);
+  const processAndAnalyze = useCallback(
+    async (
+      source: File | string,
+      options?: { skipBackgroundRemoval?: boolean; origin?: "camera" | "draw" },
+    ) => {
+      setProcessing(true);
+      setError(null);
+      if (options?.origin) setCaptureOrigin(options.origin);
+      try {
+        const cleaned =
+          options?.skipBackgroundRemoval ||
+          (typeof source === "string" && source.startsWith("/demo/"))
+            ? (source as string)
+            : await removePaperBackgroundAndCrop(source);
 
-      setCroppedImage(cleaned);
-      setStep("preview");
-      setAnalyzing(true);
+        setCroppedImage(cleaned);
+        setCharacterName("");
+        setSuggestedNames([]);
+        setStep("analyzing");
 
-      const res = await fetch("/api/ai/analyze-character", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ imageDataUrl: cleaned }),
-      });
+        const res = await fetch("/api/ai/analyze-character", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ imageDataUrl: cleaned }),
+        });
 
-      if (res.status === 401) {
-        router.push("/play");
-        return;
-      }
-
-      if (res.ok) {
-        const data = (await res.json()) as { analysis: CharacterAnalysis };
-        setCharacterType(data.analysis.characterType);
-        setArchetype(data.analysis.motionArchetype);
-        setDominantColors(data.analysis.dominantColors);
-        setVisualTraits(data.analysis.visualTraits ?? []);
-        setMood(data.analysis.mood ?? "ceria");
-        if (data.analysis.suggestedNames?.length) {
-          setSuggestedNames(data.analysis.suggestedNames.slice(0, 3));
+        if (res.status === 401) {
+          router.push("/play");
+          return;
         }
-        const firstSuggested = data.analysis.suggestedNames[0];
-        if (firstSuggested) {
-          setCharacterName((prev) => (prev.trim() ? prev : firstSuggested));
+
+        const fallbackNames = ["Kiko", "Bobo", "Milo"];
+        if (res.ok) {
+          const data = (await res.json()) as { analysis: CharacterAnalysis };
+          setCharacterType(data.analysis.characterType);
+          setArchetype(data.analysis.motionArchetype);
+          setDominantColors(data.analysis.dominantColors);
+          setVisualTraits(data.analysis.visualTraits ?? []);
+          setMood(data.analysis.mood ?? "ceria");
+          const safeNames = (data.analysis.suggestedNames ?? [])
+            .map((n) => n.trim().slice(0, 9))
+            .filter(Boolean)
+            .slice(0, 3);
+          const finalNames = safeNames.length ? safeNames : fallbackNames;
+          setSuggestedNames(finalNames);
+          setCharacterName(finalNames[0]);
+        } else {
+          setSuggestedNames(fallbackNames);
+          setCharacterName(fallbackNames[0]);
         }
+        setStep("preview");
+      } catch {
+        setError("Gagal memproses gambar. Coba lagi, ya!");
+        setStep(options?.origin ?? "camera");
+      } finally {
+        setProcessing(false);
       }
-    } catch {
-      setError("Gagal memproses gambar. Coba lagi, ya!");
-    } finally {
-      setProcessing(false);
-      setAnalyzing(false);
-    }
-  };
+    },
+    [router],
+  );
+
+  const handlePastedImage = useCallback(
+    (file: File) => {
+      void processAndAnalyze(file, { origin: "camera" });
+    },
+    [processAndAnalyze],
+  );
+  useImagePaste(step === "camera" && !processing, handlePastedImage);
 
   const handleCapture = () => {
     const video = videoRef.current;
@@ -205,8 +209,9 @@ export default function ScanCharacterPage() {
     />
   );
 
-  // 3d. Menyiapkan cerita
-  if (step === "generating") {
+  // 3a/3d. Menganalisa gambar / Menyiapkan cerita
+  if (step === "analyzing" || step === "generating") {
+    const isAnalyzing = step === "analyzing";
     return (
       <main className="relative flex flex-1 flex-col items-center justify-center px-6 text-center">
         {/* Starry Night Room Background */}
@@ -240,9 +245,19 @@ export default function ScanCharacterPage() {
 
           <div className="mt-6 w-full rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-6 py-7 shadow-[0_6px_0_#3a2316]">
             <p className="font-display text-[28px] leading-[1.25] text-[#3a2316]">
-              Menyiapkan cerita
-              <br />
-              untuk {characterName.trim() || suggestedNames[0] || "Gigo"}…
+              {isAnalyzing ? (
+                <>
+                  Melihat gambarmu
+                  <br />
+                  sebentar ya…
+                </>
+              ) : (
+                <>
+                  Menyiapkan cerita
+                  <br />
+                  untuk {characterName.trim() || suggestedNames[0] || "Kiko"}…
+                </>
+              )}
             </p>
             <div className="mt-4 flex items-center justify-center gap-3">
               <span className="h-5 w-5 animate-bounce rounded-full border-4 border-[#3a2316] bg-[#74c947] [animation-delay:0ms]" />
@@ -287,11 +302,6 @@ export default function ScanCharacterPage() {
               state="idle"
               size="md"
             />
-            {analyzing && (
-              <span className="mt-2 rounded-full border-[3px] border-[#3a2316] bg-[#fff7e3] px-3 py-0.5 font-kid text-sm font-bold text-[#3a2316]">
-                Mendeteksi gambarmu…
-              </span>
-            )}
           </div>
 
           {/* Name Card */}
@@ -360,8 +370,9 @@ export default function ScanCharacterPage() {
               </span>
               <input
                 type="text"
+                maxLength={9}
                 value={characterName}
-                onChange={(e) => setCharacterName(e.target.value)}
+                onChange={(e) => setCharacterName(e.target.value.slice(0, 9))}
                 placeholder="Nama tokoh"
                 className="h-[48px] min-w-0 flex-1 rounded-[12px] border-[3px] border-[#3a2316] bg-white px-3 font-kid text-[18px] font-bold text-[#3a2316] outline-none focus:border-[#2e4a7d]"
               />
@@ -471,10 +482,23 @@ export default function ScanCharacterPage() {
     );
   }
 
+  const handleImageDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    if (processing) return;
+    const file = Array.from(e.dataTransfer.files).find((f) =>
+      f.type.startsWith("image/"),
+    );
+    if (file) void processAndAnalyze(file, { origin: "camera" });
+  };
+
   // 3c. Kamera ditolak
   if (cameraError) {
     return (
-      <div className="relative flex flex-1 flex-col">
+      <div
+        className="relative flex flex-1 flex-col"
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={handleImageDrop}
+      >
         {/* Cozy Day Room Background */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
@@ -534,7 +558,11 @@ export default function ScanCharacterPage() {
 
   // 3. Foto & Beri Nama Gambar (Live Camera Viewfinder)
   return (
-    <div className="relative flex flex-1 flex-col bg-[#b88b5a]">
+    <div
+      className="relative flex flex-1 flex-col bg-[#b88b5a]"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={handleImageDrop}
+    >
       <PlayHeader title="Foto gambarmu" backHref="/play" />
       {modeTabs}
 
