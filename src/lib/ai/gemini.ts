@@ -1,6 +1,10 @@
 import { GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import { isGeminiConfigured } from "@/lib/supabase/env";
+import {
+  buildReadingLevelPrompt,
+  getReadingLevelForAge,
+} from "@/lib/story/reading-levels";
 import type {
   CharacterAnalysis,
   HuntValidationResult,
@@ -192,8 +196,7 @@ export async function generateDynamicStory(input: {
   const name = input.characterName.trim() || "Kiko";
   const type = input.characterType.trim() || "teman";
   const age = input.ageYears ?? 6;
-  const wordTarget =
-    age <= 5 ? "20-30 kata" : age === 6 ? "30-45 kata" : "45-60 kata";
+  const readingLevel = getReadingLevelForAge(age);
   const hour = typeof input.localHour === "number" ? input.localHour : 10;
   const timeOfDay =
     hour >= 5 && hour < 11
@@ -311,7 +314,7 @@ export async function generateDynamicStory(input: {
 
     parts.push({
       text: [
-        `Buat cerita petualangan bersambung 5 bab dalam Bahasa Indonesia hangat, seru, dan sangat mudah dibaca nyaring oleh anak usia ${age} tahun (setara Buku Bacaan Berjenjang Kemendikbud Jenjang A/B1, PAUD–Kelas 1 SD).`,
+        `Buat cerita petualangan bersambung 5 bab dalam Bahasa Indonesia hangat, seru, dan sangat mudah dibaca nyaring oleh anak usia ${age} tahun sesuai ${readingLevel.label}.`,
         `Tokoh utama: ${name}, seekor/sebuah ${type} (gaya gerak: ${input.motionArchetype}).`,
         traitsText,
         moodText,
@@ -323,11 +326,7 @@ export async function generateDynamicStory(input: {
         !input.characterImageDataUrl.includes("svg")
           ? "Lihat gambar tokoh terlampir dan masukkan ciri khas visualnya (warna, bentuk tubuh, telinga/sayap/mata/ekspresi) secara alami ke dalam cerita!"
           : `Sesuaikan alur cerita dengan sifat unik seekor/sebuah ${type}.`,
-        "ATURAN KOSAKATA & KALIMAT RAMAH ANAK 5-7 TAHUN:",
-        `- Panjang tiap bab: sekitar ${wordTarget}.`,
-        "- Pakai kalimat pendek (maksimal 7–10 kata per kalimat), aktif, dan natural saat diucapkan.",
-        "- Utamakan kata sehari-hari yang mudah dieja (2–3 suku kata). HINDARI kata sastra/formal/sulit seperti 'mengibaskan', 'menyatu', 'menyelidiki', 'bertransformasi', 'mengungkit', 'berkilauan'. Ganti dengan kata sederhana (mis. 'goyang', 'gabung lagi', 'lihat', 'buka', 'terang').",
-        "- Murni Bahasa Indonesia, tanpa kata Inggris, tanpa emoji, dan tanpa markdown/tanda bintang.",
+        buildReadingLevelPrompt(readingLevel),
         "ATURAN KOHERENSI ALUR CERPEN 5 BAB (SEBAB-AKIBAT NYATA):",
         "- Bab 1 (Orientasi): Latar waktu sekarang + perkenalkan ciri visual tokoh + mulai rasa ingin tahu/kegiatan khas tokoh yang secara logis membutuhkan target #1.",
         "- Bab 2 (Komplikasi): Sambung langsung dari hasil target #1, muncul masalah seru sesuai sifat tokoh, dan masalah itu secara logis membutuhkan target #2.",
