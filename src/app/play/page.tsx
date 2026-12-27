@@ -350,17 +350,24 @@ export default function PlayHomePage() {
     );
   }
 
-  // 2. Beranda Anak & 2b. Belum ada cerita & 2c. Paging & 2d. Cerita selesai
-  const PAGE_SIZE = 3;
-  const totalStoryPages = Math.max(1, Math.ceil(stories.length / PAGE_SIZE));
+  // 2. Beranda Anak & 2b. Belum ada cerita & 2c. Paging (Page 1: 1 featured + 2 grid; Page 2+: 4 grid)
+  const FIRST_PAGE_SIZE = 3;
+  const NEXT_PAGE_SIZE = 4;
+  const remainingAfterFirst = Math.max(0, stories.length - FIRST_PAGE_SIZE);
+  const totalStoryPages =
+    stories.length <= FIRST_PAGE_SIZE
+      ? 1
+      : 1 + Math.ceil(remainingAfterFirst / NEXT_PAGE_SIZE);
   const safeStoryPage = Math.min(storyPage, totalStoryPages);
-  const pageStories = stories.slice(
-    (safeStoryPage - 1) * PAGE_SIZE,
-    safeStoryPage * PAGE_SIZE
-  );
-  const featuredStory = pageStories[0] ?? null;
-  const otherStories = pageStories.slice(1);
-  const avatarImage = (stories[0] ?? featuredStory)?.characterImageUrl ?? null;
+  const isFirstPage = safeStoryPage === 1;
+  const featuredStory = isFirstPage ? (stories[0] ?? null) : null;
+  const otherStories = isFirstPage
+    ? stories.slice(1, FIRST_PAGE_SIZE)
+    : stories.slice(
+        FIRST_PAGE_SIZE + (safeStoryPage - 2) * NEXT_PAGE_SIZE,
+        FIRST_PAGE_SIZE + (safeStoryPage - 1) * NEXT_PAGE_SIZE,
+      );
+  const avatarImage = stories[0]?.characterImageUrl ?? null;
 
   return (
     <div className="relative flex flex-1 flex-col">
@@ -598,9 +605,11 @@ export default function PlayHomePage() {
                 );
               })()}
 
-              {/* Other Stories Grid */}
+              {/* Other Stories Grid (2 cards below featured on page 1; 2x2 grid of 4 cards on page 2+) */}
               {otherStories.length > 0 && (
-                <div className="mt-5 grid grid-cols-2 gap-3.5 pb-1">
+                <div
+                  className={`${featuredStory ? "mt-5" : "mt-4"} grid grid-cols-2 gap-3.5 pb-1`}
+                >
                   {otherStories.map((story, idx) => {
                     const isEven = idx % 2 === 0;
                     const isDone =
