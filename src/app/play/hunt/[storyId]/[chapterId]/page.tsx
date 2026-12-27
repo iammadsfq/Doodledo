@@ -386,11 +386,11 @@ export default function TreasureHuntPage({
             {result.storyCompleted ? (
               <div className="flex flex-col gap-3">
                 <Link
-                  href="/play"
+                  href={`/play/story/${story.id}/completed`}
                   onClick={() => stopSpeaking()}
                   className="flex h-[78px] w-full items-center justify-center gap-2.5 rounded-[18px] border-4 border-[#3a2316] bg-[#74c947] pb-1 font-display text-[30px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#4e9c2b] transition-transform active:translate-y-[2px]"
                 >
-                  <span>Kembali ke Ceritaku</span>
+                  <span>Lihat Cerita Selesai</span>
                 </Link>
               </div>
             ) : (

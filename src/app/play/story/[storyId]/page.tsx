@@ -53,8 +53,17 @@ export default function StoryChapterPage({
   const [loadError, setLoadError] = useState(false);
   const [selectedChapterIndex, setSelectedChapterIndex] = useState<
     number | null
-  >(null);
-  const chapterIndex = selectedChapterIndex ?? getActiveChapterIndex(story);
+  >(() => {
+    if (typeof window === "undefined") return null;
+    const raw = new URLSearchParams(window.location.search).get("chapter");
+    const parsed = raw ? Number.parseInt(raw, 10) : Number.NaN;
+    if (!Number.isFinite(parsed) || parsed < 1) return null;
+    return parsed - 1;
+  });
+  const chapterIndex = Math.min(
+    selectedChapterIndex ?? getActiveChapterIndex(story),
+    Math.max(0, (story?.chapters?.length ?? 1) - 1),
+  );
   const [evalByChapter, setEvalByChapter] = useState<
     Record<
       number,

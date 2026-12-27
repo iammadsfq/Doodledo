@@ -525,7 +525,11 @@ export default function PlayHomePage() {
                   featuredStory.completedChapters >= featuredStory.totalChapters;
                 return (
                   <Link
-                    href={`/play/story/${featuredStory.id}`}
+                    href={
+                      isFeaturedDone
+                        ? `/play/story/${featuredStory.id}/completed`
+                        : `/play/story/${featuredStory.id}`
+                    }
                     className="mt-3 flex min-h-[163px] items-center justify-between gap-3 rounded-[16px] border-4 border-[#3a2316] bg-[#a8663a] p-3 shadow-[0_6px_0_#3a2316] transition-transform active:translate-y-[2px]"
                   >
                     <div className="flex min-w-0 flex-1 flex-col justify-between self-stretch py-0.5">
@@ -605,7 +609,11 @@ export default function PlayHomePage() {
                     return (
                       <Link
                         key={story.id}
-                        href={`/play/story/${story.id}`}
+                        href={
+                          isDone
+                            ? `/play/story/${story.id}/completed`
+                            : `/play/story/${story.id}`
+                        }
                         className={`relative flex flex-col rounded-[8px] border-4 border-[#3a2316] bg-[#fff7e3] p-2 pb-2.5 shadow-[0_5px_0_#3a2316] transition-transform active:translate-y-[2px] ${
                           isEven ? "-rotate-[1.5deg]" : "rotate-[1.2deg]"
                         }`}
