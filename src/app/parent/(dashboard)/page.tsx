@@ -151,10 +151,12 @@ export default function ParentGalleryPage() {
 
             <div className="rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-6 py-5 shadow-[0_5px_0_#3a2316]">
               <div className="font-display text-[44px] leading-none text-[#3a2316]">
-                {totalCompletedChapters}
+                {data.summary.readingAccuracyAvg > 0
+                  ? `${data.summary.readingAccuracyAvg}%`
+                  : "—"}
               </div>
               <div className="mt-1.5 font-kid text-[17px] font-bold text-[#3a2316]">
-                Foto temuan
+                Rata-rata akurasi baca
               </div>
             </div>
           </section>

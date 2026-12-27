@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { use, useState } from "react";
+import { use, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, ChevronLeft, Trash2, X } from "lucide-react";
 import { useParentWorkspace } from "@/components/parent/ParentWorkspaceContext";
 import { useHoldAction } from "@/components/shared/useHoldAction";
 import { normalizeWord } from "@/lib/speech/evaluator";
+import { getClueTokenIndices } from "@/lib/story/clue-highlight";
 import { CHAPTER_STAGE_LABELS } from "@/lib/story/stages";
 import type { StoryChapter } from "@/types/doodledo";
 
@@ -51,6 +52,22 @@ export default function ParentStoryDetailPage({
     disabled: deleting,
     onComplete: executeDelete,
   });
+
+  useEffect(() => {
+    if (!confirmOpen && !selectedChapter) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (confirmOpen) {
+        cancelHold();
+        setConfirmOpen(false);
+      }
+      if (selectedChapter) {
+        setSelectedChapter(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [cancelHold, confirmOpen, selectedChapter]);
 
   if (!data) return null;
 
@@ -158,7 +175,6 @@ export default function ParentStoryDetailPage({
       {/* Chapters Storybook Card */}
       <section className="divide-y-2 divide-[#e9dcb8] rounded-[20px] border-4 border-[#3a2316] bg-white shadow-[0_6px_0_#3a2316]">
         {(story.chapters ?? []).map((ch, idx) => {
-          const clueNorm = normalizeWord(ch.clueHighlight);
           const stageLabel =
             CHAPTER_STAGE_LABELS[ch.chapterNumber] ?? `Bab ${ch.chapterNumber}`;
           const tiltClass = idx % 2 === 0 ? "-rotate-1" : "rotate-1";
@@ -170,6 +186,21 @@ export default function ParentStoryDetailPage({
           // Stack up to 4 background cards behind the top photo (total max 5 stacked)
           const extraStackCount = Math.min(4, failedCount);
           const hasAnyPhoto = Boolean(ch.findingImageUrl) || failedCount > 0;
+          const displayWords =
+            ch.readWordResults.length > 0
+              ? ch.readWordResults
+              : ch.storyText
+                  .trim()
+                  .split(/\s+/)
+                  .map((word) => ({
+                    word,
+                    normalized: normalizeWord(word),
+                    status: "unread" as const,
+                  }));
+          const clueIndices = getClueTokenIndices(
+            displayWords.map((w) => w.normalized),
+            ch.clueHighlight,
+          );
 
           return (
             <article
@@ -186,38 +217,42 @@ export default function ParentStoryDetailPage({
                   </h2>
                 </div>
 
-                {ch.readWordResults.length > 0 ? (
-                  <p className="flex flex-wrap gap-x-1.5 gap-y-1.5 font-kid text-[18px] leading-[1.6] text-[#23641a]">
-                    {ch.readWordResults.map((w, i) => {
-                      const isClue = w.normalized === clueNorm;
-                      if (isClue) {
-                        return (
-                          <span
-                            key={`${w.word}-${i}`}
-                            className="rounded-[6px] bg-[#ffc83d] px-1.5 font-bold text-[#3a2316]"
-                          >
-                            {w.word}
-                          </span>
-                        );
-                      }
-                      if (w.status === "missed") {
-                        return (
-                          <span
-                            key={`${w.word}-${i}`}
-                            className="rounded-[6px] bg-[#ffe0c2] px-1.5 text-[#97380b] underline decoration-[#c75f1b] decoration-2 underline-offset-2"
-                          >
-                            {w.word}
-                          </span>
-                        );
-                      }
-                      return <span key={`${w.word}-${i}`}>{w.word}</span>;
-                    })}
-                  </p>
-                ) : (
-                  <p className="font-kid text-[18px] leading-[1.6] text-[#3a2316]">
-                    {ch.storyText}
-                  </p>
-                )}
+                <p className="flex flex-wrap gap-x-1.5 gap-y-1.5 font-kid text-[18px] leading-[1.6] text-[#3a2316]">
+                  {displayWords.map((w, i) => {
+                    const isClue = clueIndices.has(i);
+                    if (isClue) {
+                      return (
+                        <span
+                          key={`${w.word}-${i}`}
+                          className="rounded-[6px] bg-[#ffc83d] px-1.5 font-bold text-[#3a2316]"
+                        >
+                          {w.word}
+                        </span>
+                      );
+                    }
+                    if (w.status === "missed") {
+                      return (
+                        <span
+                          key={`${w.word}-${i}`}
+                          className="rounded-[6px] bg-[#ffe0c2] px-1.5 text-[#97380b] underline decoration-[#c75f1b] decoration-2 underline-offset-2"
+                        >
+                          {w.word}
+                        </span>
+                      );
+                    }
+                    if (w.status === "correct") {
+                      return (
+                        <span
+                          key={`${w.word}-${i}`}
+                          className="text-[#23641a]"
+                        >
+                          {w.word}
+                        </span>
+                      );
+                    }
+                    return <span key={`${w.word}-${i}`}>{w.word}</span>;
+                  })}
+                </p>
               </div>
 
               {/* Stacked Finding Photo Polaroids (click to open 3c modal) */}
@@ -398,9 +433,16 @@ export default function ParentStoryDetailPage({
           role="dialog"
           aria-modal="true"
           aria-labelledby="hapus-cerita-title"
+          onClick={() => {
+            cancelHold();
+            setConfirmOpen(false);
+          }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#3a2316]/55 p-4"
         >
-          <div className="relative w-full max-w-[460px] rounded-[20px] border-4 border-[#3a2316] bg-[#fff7e3] p-7 shadow-[0_8px_0_#3a2316]">
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-[460px] rounded-[20px] border-4 border-[#3a2316] bg-[#fff7e3] p-7 shadow-[0_8px_0_#3a2316]"
+          >
             {/* Red Push-pin */}
             <span
               aria-hidden="true"

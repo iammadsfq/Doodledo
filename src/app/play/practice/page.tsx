@@ -272,8 +272,24 @@ export default function PracticeWordsPage() {
                   {formatSyllables(current.word)}
                 </p>
 
+                {/* Live listening / checking status */}
+                {(stt.isListening || stt.isProcessing) && (
+                  <div className="mt-4 w-full rounded-[14px] border-[3px] border-[#3a2316] bg-[#f2ddb0] px-4 py-2.5 text-center">
+                    <p className="font-display text-[20px] leading-tight text-[#3a2316]">
+                      {stt.isProcessing
+                        ? "Memeriksa ucapanmu…"
+                        : "Aku mendengarkan…"}
+                    </p>
+                    {stt.transcript && (
+                      <p className="mt-0.5 font-kid text-[16px] text-[#3a2316]">
+                        “{stt.transcript}”
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 {/* 7b. Belum tepat */}
-                {feedback === "retry" && (
+                {feedback === "retry" && !stt.isListening && !stt.isProcessing && (
                   <div className="mt-4 w-full rounded-[14px] border-[3px] border-[#3a2316] bg-[#ffe0c2] px-4 py-3 font-kid text-[19px] font-bold leading-[1.35] text-[#3a2316]">
                     Hampir! Dengar dulu, lalu coba lagi.
                   </div>
@@ -357,6 +373,7 @@ export default function PracticeWordsPage() {
                   if (stt.isListening) {
                     stt.stop();
                   } else {
+                    setFeedback(null);
                     stopSpeaking();
                     void stt.start();
                   }

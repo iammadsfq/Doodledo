@@ -373,11 +373,11 @@ export default function ScanCharacterPage() {
                     key={n}
                     type="button"
                     onClick={() => setCharacterName(n)}
-                    className={`flex h-[54px] items-center justify-center rounded-[14px] border-4 border-[#3a2316] font-display text-[22px] text-[#3a2316] transition-colors ${
+                    className={`flex h-[54px] min-w-0 items-center justify-center rounded-[14px] border-4 border-[#3a2316] px-1.5 font-display text-[18px] text-[#3a2316] transition-colors sm:text-[20px] ${
                       selected ? "bg-[#ffc83d]" : "bg-white"
                     }`}
                   >
-                    {n}
+                    <span className="truncate">{n}</span>
                   </button>
                 );
               })}

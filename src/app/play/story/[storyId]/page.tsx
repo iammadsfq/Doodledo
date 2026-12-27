@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { use, useCallback, useEffect, useMemo, useState } from "react";
 import { CharacterSprite } from "@/components/play/CharacterSprite";
 import { useSpeechRecognition } from "@/components/play/useSpeechRecognition";
@@ -23,6 +24,7 @@ import {
   updateCachedStoryChapter,
   useCachedStory,
 } from "@/lib/data/story-cache";
+import { getClueTokenIndices } from "@/lib/story/clue-highlight";
 import { CHAPTER_STAGE_LABELS } from "@/lib/story/stages";
 import type {
   CharacterAnimState,
@@ -46,7 +48,9 @@ export default function StoryChapterPage({
   params: Promise<{ storyId: string }>;
 }) {
   const { storyId } = use(params);
+  const router = useRouter();
   const story = useCachedStory(storyId);
+  const [loadError, setLoadError] = useState(false);
   const [selectedChapterIndex, setSelectedChapterIndex] = useState<
     number | null
   >(null);
@@ -67,14 +71,30 @@ export default function StoryChapterPage({
     let cancelled = false;
     fetch(`/api/child/stories/${storyId}`)
       .then(async (res) => {
-        if (cancelled || !res.ok) return;
-        const data = (await res.json()) as { story: Story };
-        setCachedStory(data.story);
+        if (cancelled) return;
+        if (res.status === 401) {
+          router.replace("/play");
+          return;
+        }
+        if (!res.ok) {
+          setLoadError(true);
+          return;
+        }
+        const data = (await res.json()) as { story?: Story };
+        if (data?.story) {
+          setLoadError(false);
+          setCachedStory(data.story);
+        } else {
+          setLoadError(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError(true);
       });
     return () => {
       cancelled = true;
     };
-  }, [storyId]);
+  }, [router, storyId]);
 
   const chapters = story?.chapters ?? [];
   const chapter: StoryChapter | undefined = chapters[chapterIndex];
@@ -225,7 +245,7 @@ export default function StoryChapterPage({
 
   if (!story || !chapter) {
     return (
-      <div className="relative flex flex-1 items-center justify-center bg-[#2e4a7d]">
+      <div className="relative flex flex-1 items-center justify-center bg-[#2e4a7d] px-6">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/assets/kid/story-room-bg.svg"
@@ -233,19 +253,26 @@ export default function StoryChapterPage({
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 h-full w-full object-cover"
         />
-        <div className="relative z-10 rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-6 py-4 font-display text-[24px] text-[#3a2316] shadow-[0_6px_0_#3a2316]">
-          Memuat cerita...
+        <div className="relative z-10 flex flex-col items-center gap-4 rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-6 py-5 text-center shadow-[0_6px_0_#3a2316]">
+          <p className="font-display text-[24px] text-[#3a2316]">
+            {loadError ? "Cerita tidak ditemukan" : "Memuat cerita..."}
+          </p>
+          {loadError && (
+            <Link
+              href="/play"
+              className="flex h-[52px] items-center justify-center rounded-[14px] border-4 border-[#3a2316] bg-[#74c947] px-5 pb-0.5 font-display text-[20px] text-[#3a2316] shadow-[0_4px_0_#3a2316,inset_0_-5px_0_0_#4e9c2b]"
+            >
+              Kembali ke Ceritaku
+            </Link>
+          )}
         </div>
       </div>
     );
   }
 
-  const clueWordSet = new Set(
-    chapter.clueHighlight
-      .trim()
-      .split(/\s+/)
-      .map(normalizeWord)
-      .filter(Boolean)
+  const clueIndices = getClueTokenIndices(
+    displayTokens.map((t) => t.normalized),
+    chapter.clueHighlight,
   );
   const correctCount =
     evalResult?.wordResults.filter(
@@ -322,7 +349,11 @@ export default function StoryChapterPage({
                   <button
                     type="button"
                     disabled={isLocked}
-                    onClick={() => setSelectedChapterIndex(idx)}
+                    onClick={() => {
+                      stopSpeaking();
+                      if (stt.isListening) stt.stop();
+                      setSelectedChapterIndex(idx);
+                    }}
                     className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-4 border-[#3a2316] font-display text-[16px] leading-none transition-colors ${
                       isCurrent
                         ? "bg-[#ffc83d] text-[#3a2316]"
@@ -387,7 +418,7 @@ export default function StoryChapterPage({
         <section className="flex flex-1 flex-col justify-between rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] p-4 shadow-[0_6px_0_#3a2316]">
           <div className="flex flex-wrap gap-x-1.5 gap-y-2 font-kid text-[22.5px] leading-[1.48] text-[#3a2316]">
             {displayTokens.map((item, idx) => {
-              const isClue = clueWordSet.has(item.normalized);
+              const isClue = clueIndices.has(idx);
               const tokenClass =
                 item.status === "correct"
                   ? isClue

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { use, useEffect, useRef, useState } from "react";
 import { Box } from "lucide-react";
 import { CharacterSprite } from "@/components/play/CharacterSprite";
@@ -24,9 +25,11 @@ export default function ArCharacterPage({
   params: Promise<{ storyId: string }>;
 }) {
   const { storyId } = use(params);
+  const router = useRouter();
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const story = useCachedStory(storyId);
+  const [loadError, setLoadError] = useState(false);
   const [useFallback2d, setUseFallback2d] = useState(false);
   const [is3DMode, setIs3DMode] = useState(true);
   const [animState, setAnimState] = useState<CharacterAnimState>("idle");
@@ -42,15 +45,31 @@ export default function ArCharacterPage({
   useEffect(() => {
     let cancelled = false;
     fetch(`/api/child/stories/${storyId}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: { story: Story } | null) => {
-        if (cancelled || !data?.story) return;
-        setCachedStory(data.story);
+      .then(async (r) => {
+        if (cancelled) return;
+        if (r.status === 401) {
+          router.replace("/play");
+          return;
+        }
+        if (!r.ok) {
+          setLoadError(true);
+          return;
+        }
+        const data = (await r.json()) as { story?: Story };
+        if (data?.story) {
+          setLoadError(false);
+          setCachedStory(data.story);
+        } else {
+          setLoadError(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError(true);
       });
     return () => {
       cancelled = true;
     };
-  }, [storyId]);
+  }, [router, storyId]);
 
   useEffect(() => {
     if (!story?.characterName) return;
@@ -106,7 +125,7 @@ export default function ArCharacterPage({
 
   if (!story) {
     return (
-      <div className="relative flex flex-1 items-center justify-center bg-[#8fd3c8]">
+      <div className="relative flex flex-1 items-center justify-center bg-[#8fd3c8] px-6">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/assets/kid/desk-2d-bg.svg"
@@ -114,8 +133,18 @@ export default function ArCharacterPage({
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 h-full w-full object-cover"
         />
-        <div className="relative z-10 rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-6 py-4 font-display text-[24px] text-[#3a2316] shadow-[0_6px_0_#3a2316]">
-          Memuat tokoh...
+        <div className="relative z-10 flex flex-col items-center gap-4 rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-6 py-5 text-center shadow-[0_6px_0_#3a2316]">
+          <p className="font-display text-[24px] text-[#3a2316]">
+            {loadError ? "Cerita tidak ditemukan" : "Memuat tokoh..."}
+          </p>
+          {loadError && (
+            <Link
+              href="/play"
+              className="flex h-[52px] items-center justify-center rounded-[14px] border-4 border-[#3a2316] bg-[#74c947] px-5 pb-0.5 font-display text-[20px] text-[#3a2316] shadow-[0_4px_0_#3a2316,inset_0_-5px_0_0_#4e9c2b]"
+            >
+              Kembali ke Ceritaku
+            </Link>
+          )}
         </div>
       </div>
     );

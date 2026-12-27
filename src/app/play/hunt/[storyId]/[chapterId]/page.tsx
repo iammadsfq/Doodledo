@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { use, useCallback, useEffect, useRef, useState } from "react";
 import { PlayHeader } from "@/components/play/PlayHeader";
 import { CharacterSprite } from "@/components/play/CharacterSprite";
@@ -39,13 +40,16 @@ export default function TreasureHuntPage({
   params: Promise<{ storyId: string; chapterId: string }>;
 }) {
   const { storyId, chapterId } = use(params);
+  const router = useRouter();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const story = useCachedStory(storyId);
   const chapter =
     story?.chapters?.find((c) => c.id === Number(chapterId)) ?? null;
+  const [loadError, setLoadError] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const [capturedPhoto, setCapturedPhoto] = useState<string | null>(null);
   const [validating, setValidating] = useState(false);
@@ -68,15 +72,34 @@ export default function TreasureHuntPage({
   useEffect(() => {
     let cancelled = false;
     fetch(`/api/child/stories/${storyId}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: { story: Story } | null) => {
-        if (cancelled || !data?.story) return;
-        setCachedStory(data.story);
+      .then(async (r) => {
+        if (cancelled) return;
+        if (r.status === 401) {
+          router.replace("/play");
+          return;
+        }
+        if (!r.ok) {
+          setLoadError(true);
+          return;
+        }
+        const data = (await r.json()) as { story?: Story };
+        if (data?.story) {
+          const found = data.story.chapters?.some(
+            (c) => c.id === Number(chapterId),
+          );
+          setLoadError(!found);
+          setCachedStory(data.story);
+        } else {
+          setLoadError(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError(true);
       });
     return () => {
       cancelled = true;
     };
-  }, [storyId]);
+  }, [chapterId, router, storyId]);
 
   useEffect(() => {
     if (!story || !chapter) return;
@@ -128,6 +151,7 @@ export default function TreasureHuntPage({
     async (source: File | string) => {
       if (!story || !chapter) return;
       stopSpeaking();
+      setSubmitError(null);
       setValidating(true);
       setResult(null);
 
@@ -150,43 +174,54 @@ export default function TreasureHuntPage({
           }),
         });
         if (!mountedRef.current) return;
-        if (res.ok) {
-          const data = (await res.json()) as {
-            validation: HuntValidationResult;
-            chapter?: StoryChapter;
-            storyCompleted: boolean;
-          };
+        if (res.status === 401) {
+          router.replace("/play");
+          return;
+        }
+        if (!res.ok) {
+          setSubmitError("Foto belum bisa diperiksa. Coba lagi ya!");
+          return;
+        }
 
-          if (data.chapter) {
-            updateCachedStoryChapter(story.id, data.chapter, {
-              activateNextChapter: data.validation.matched,
-              storyCompleted: data.storyCompleted,
-            });
-          }
+        const data = (await res.json()) as {
+          validation: HuntValidationResult;
+          chapter?: StoryChapter;
+          storyCompleted: boolean;
+        };
 
-          // Warm TTS audio briefly before revealing the result card so voice & text appear together
-          if (data.validation.feedback) {
-            await Promise.race([
-              prefetchIndonesian(data.validation.feedback),
-              new Promise<void>((resolve) => window.setTimeout(resolve, 1200)),
-            ]);
-          }
-          if (!mountedRef.current) return;
+        if (data.chapter) {
+          updateCachedStoryChapter(story.id, data.chapter, {
+            activateNextChapter: data.validation.matched,
+            storyCompleted: data.storyCompleted,
+          });
+        }
 
-          setResult(data);
-          setHintLevel(1);
-          if (data.validation.matched) {
-            soundEngine.playCelebration();
-          } else {
-            soundEngine.playGentleRetry();
-          }
-          void speakIndonesian(data.validation.feedback);
+        // Warm TTS audio briefly before revealing the result card so voice & text appear together
+        if (data.validation.feedback) {
+          await Promise.race([
+            prefetchIndonesian(data.validation.feedback),
+            new Promise<void>((resolve) => window.setTimeout(resolve, 1200)),
+          ]);
+        }
+        if (!mountedRef.current) return;
+
+        setResult(data);
+        setHintLevel(1);
+        if (data.validation.matched) {
+          soundEngine.playCelebration();
+        } else {
+          soundEngine.playGentleRetry();
+        }
+        void speakIndonesian(data.validation.feedback);
+      } catch {
+        if (mountedRef.current) {
+          setSubmitError("Koneksi terganggu. Coba foto atau upload lagi ya!");
         }
       } finally {
         if (mountedRef.current) setValidating(false);
       }
     },
-    [story, chapter],
+    [router, story, chapter],
   );
 
   const handlePastedFinding = useCallback(
@@ -212,7 +247,7 @@ export default function TreasureHuntPage({
 
   if (!story || !chapter) {
     return (
-      <div className="relative flex flex-1 items-center justify-center bg-[#2e4a7d]">
+      <div className="relative flex flex-1 items-center justify-center bg-[#2e4a7d] px-6">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/assets/kid/story-room-bg.svg"
@@ -220,8 +255,18 @@ export default function TreasureHuntPage({
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 h-full w-full object-cover"
         />
-        <div className="relative z-10 rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-6 py-4 font-display text-[24px] text-[#3a2316] shadow-[0_6px_0_#3a2316]">
-          Memuat misi...
+        <div className="relative z-10 flex flex-col items-center gap-4 rounded-[18px] border-4 border-[#3a2316] bg-[#fff7e3] px-6 py-5 text-center shadow-[0_6px_0_#3a2316]">
+          <p className="font-display text-[24px] text-[#3a2316]">
+            {loadError ? "Misi tidak ditemukan" : "Memuat misi..."}
+          </p>
+          {loadError && (
+            <Link
+              href="/play"
+              className="flex h-[52px] items-center justify-center rounded-[14px] border-4 border-[#3a2316] bg-[#74c947] px-5 pb-0.5 font-display text-[20px] text-[#3a2316] shadow-[0_4px_0_#3a2316,inset_0_-5px_0_0_#4e9c2b]"
+            >
+              Kembali ke Ceritaku
+            </Link>
+          )}
         </div>
       </div>
     );
@@ -291,8 +336,12 @@ export default function TreasureHuntPage({
         />
 
         <div className="relative z-20 flex flex-1 flex-col items-center justify-between">
-          <h1 className="kid-title-stroke font-display text-center text-[56px] leading-none text-[#ffc83d]">
-            Ketemu!
+          <h1
+            className={`kid-title-stroke font-display text-center leading-none text-[#ffc83d] ${
+              result.storyCompleted ? "text-[42px] leading-[1.08]" : "text-[56px]"
+            }`}
+          >
+            {result.storyCompleted ? "Petualangan Selesai!" : "Ketemu!"}
           </h1>
 
           {/* Tilted Polaroid Photo Frame */}
@@ -501,7 +550,7 @@ export default function TreasureHuntPage({
         )}
 
         {/* Pinned Cream Clue Card */}
-        <div className="relative z-10 px-4 pt-5">
+        <div className="relative z-10 space-y-2.5 px-4 pt-5">
           <button
             type="button"
             onClick={() =>
@@ -529,6 +578,15 @@ export default function TreasureHuntPage({
               di sekitarmu!
             </p>
           </button>
+
+          {submitError && (
+            <p
+              role="alert"
+              className="rounded-[12px] border-[3px] border-[#97380b] bg-[#ffe0c2] px-3.5 py-2 text-center font-kid text-[15px] font-bold text-[#97380b] shadow-[0_3px_0_#3a2316]"
+            >
+              {submitError}
+            </p>
+          )}
         </div>
 
         {/* 4 Cream Corner Viewfinder Brackets */}

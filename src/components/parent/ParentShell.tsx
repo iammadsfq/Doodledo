@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Check,
   Copy,
@@ -34,6 +34,7 @@ export function ParentShell({ children }: { children: React.ReactNode }) {
   const [copied, setCopied] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [manualProfileOpen, setManualProfileOpen] = useState(false);
   const [dismissedChildId, setDismissedChildId] = useState<number | null>(null);
 
@@ -74,7 +75,7 @@ export function ParentShell({ children }: { children: React.ReactNode }) {
   const ageYears =
     draftAgeYears !== null ? draftAgeYears : (activeChild?.ageYears ?? 6);
 
-  const closeProfileModal = () => {
+  const closeProfileModal = useCallback(() => {
     if (activeChild && typeof window !== "undefined") {
       window.sessionStorage.setItem(
         `doodledo_profile_prompted_${activeChild.id}`,
@@ -88,7 +89,16 @@ export function ParentShell({ children }: { children: React.ReactNode }) {
     setManualProfileOpen(false);
     setDraftNickname(null);
     setDraftAgeYears(null);
-  };
+  }, [activeChild, pathname, router]);
+
+  useEffect(() => {
+    if (!profileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeProfileModal();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [closeProfileModal, profileOpen]);
 
   const openProfileModal = () => {
     if (activeChild) {
@@ -156,9 +166,14 @@ export function ParentShell({ children }: { children: React.ReactNode }) {
     router.push("/parent/login");
   };
 
-  const handleExitToRolePicker = async () => {
-    await fetch("/api/parent/auth", { method: "DELETE" });
-    router.push("/");
+  const handleManualSync = async () => {
+    if (syncing) return;
+    setSyncing(true);
+    try {
+      await refresh();
+    } finally {
+      window.setTimeout(() => setSyncing(false), 400);
+    }
   };
 
   if (loading || !data) {
@@ -175,7 +190,6 @@ export function ParentShell({ children }: { children: React.ReactNode }) {
     .padEnd(6, "0")
     .slice(0, 6)
     .split("");
-  const hasStories = data.stories.length > 0;
 
   return (
     <div className="min-h-dvh bg-[#ddf0ea] font-kid text-[#3a2316]">
@@ -183,13 +197,12 @@ export function ParentShell({ children }: { children: React.ReactNode }) {
       <header className="border-b-[5px] border-[#3a2316] bg-[#6b3d22]">
         <div className="mx-auto flex min-h-[88px] max-w-[1280px] flex-wrap items-center justify-between gap-4 px-5 py-3 lg:px-10">
           <div className="flex flex-wrap items-center gap-6">
-            <button
-              type="button"
-              onClick={() => void handleExitToRolePicker()}
+            <Link
+              href="/parent"
               className="kid-heading-stroke font-display text-[34px] leading-none text-[#ffc83d] sm:text-[36px]"
             >
               Doodledo
-            </button>
+            </Link>
 
             <nav aria-label="Menu utama" className="flex items-center gap-2.5">
               {NAV_ITEMS.map((item) => {
@@ -307,14 +320,17 @@ export function ParentShell({ children }: { children: React.ReactNode }) {
             {/* Sync Status Pill */}
             <button
               type="button"
-              onClick={() => refresh()}
+              onClick={() => void handleManualSync()}
+              disabled={syncing}
               title="Klik untuk sinkron ulang"
-              className="flex items-center gap-2 font-kid text-[16px] font-bold text-[#3a2316] hover:opacity-80"
+              className="flex items-center gap-2 font-kid text-[16px] font-bold text-[#3a2316] hover:opacity-80 disabled:opacity-70"
             >
-              <span>{hasStories ? "Tersinkron" : "Menunggu HP anak"}</span>
+              <span>{syncing ? "Menyinkronkan..." : "Tersinkron"}</span>
               <span
                 className={`h-3.5 w-3.5 rounded-full border-2 border-[#3a2316] ${
-                  hasStories ? "bg-[#74c947]" : "bg-[#f58a42]"
+                  syncing
+                    ? "animate-pulse bg-[#ffc83d]"
+                    : "bg-[#74c947]"
                 }`}
               />
             </button>
@@ -333,10 +349,12 @@ export function ParentShell({ children }: { children: React.ReactNode }) {
           role="dialog"
           aria-modal="true"
           aria-labelledby="profil-anak-title"
+          onClick={closeProfileModal}
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#3a2316]/55 p-4"
         >
           <form
             onSubmit={handleSaveProfile}
+            onClick={(e) => e.stopPropagation()}
             className="relative w-full max-w-[460px] rounded-[20px] border-4 border-[#3a2316] bg-[#fff7e3] p-7 shadow-[0_8px_0_#3a2316]"
           >
             {/* Red Push-pin */}
@@ -378,8 +396,9 @@ export function ParentShell({ children }: { children: React.ReactNode }) {
               <input
                 id="child-nickname-input"
                 type="text"
+                maxLength={16}
                 value={nickname}
-                onChange={(e) => setDraftNickname(e.target.value)}
+                onChange={(e) => setDraftNickname(e.target.value.slice(0, 16))}
                 placeholder="Contoh: Bima atau Nara"
                 autoFocus={isOnboardingProfile}
                 required

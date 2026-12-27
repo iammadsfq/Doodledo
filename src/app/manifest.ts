@@ -6,8 +6,8 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "Doodledo",
     start_url: "/play",
     display: "standalone",
-    background_color: "#fafafa",
-    theme_color: "#18181b",
+    background_color: "#8fd3c8",
+    theme_color: "#6b3d22",
     icons: [
       {
         src: "/icon.svg",
