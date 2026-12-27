@@ -4,7 +4,10 @@ import Link from "next/link";
 import { use, useEffect, useRef, useState } from "react";
 import { PlayHeader } from "@/components/play/PlayHeader";
 import { CharacterSprite } from "@/components/play/CharacterSprite";
-import { stripExifAndCompress } from "@/lib/media/image-processor";
+import {
+  preloadFaceDetector,
+  sanitizeFindingPhoto,
+} from "@/lib/media/face-blur";
 import { speakIndonesian } from "@/lib/speech/tts";
 import { soundEngine } from "@/lib/audio/sound-engine";
 import type {
@@ -33,6 +36,10 @@ export default function TreasureHuntPage({
     storyCompleted: boolean;
   } | null>(null);
   const [hintLevel, setHintLevel] = useState(1);
+
+  useEffect(() => {
+    void preloadFaceDetector();
+  }, []);
 
   useEffect(() => {
     fetch(`/api/child/stories/${storyId}`)
@@ -104,7 +111,7 @@ export default function TreasureHuntPage({
       const cleanDataUrl =
         typeof source === "string" && source.startsWith("/demo/")
           ? source
-          : await stripExifAndCompress(source);
+          : (await sanitizeFindingPhoto(source)).dataUrl;
 
       setCapturedPhoto(cleanDataUrl);
 
