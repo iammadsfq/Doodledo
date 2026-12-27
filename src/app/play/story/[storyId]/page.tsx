@@ -305,6 +305,11 @@ export default function StoryChapterPage({
   const isRecording = stt.isListening || isChecking;
   const isFailed = Boolean(evalResult && !evalResult.passed && !isRecording);
   const isPassed = Boolean(canProceed && !isRecording);
+  const isChapterCompleted = chapter.status === "completed";
+  const isStoryCompleted =
+    story.status === "completed" ||
+    story.completedChapters >= story.totalChapters;
+  const hasNextChapter = chapterIndex < chapters.length - 1;
   const liveCorrectCount = stt.isListening
     ? displayTokens.filter((t) => t.normalized.length > 0 && t.status === "correct")
         .length
@@ -327,7 +332,9 @@ export default function StoryChapterPage({
       {/* Top Wood Header + 5-Step Chapter Stepper */}
       <header className="relative z-20 flex h-[88px] shrink-0 items-center gap-3 border-b-[5px] border-[#3a2316] bg-[#6b3d22] px-[14px]">
         <Link
-          href="/play"
+          href={
+            isStoryCompleted ? `/play/story/${story.id}/completed` : "/play"
+          }
           aria-label="Kembali"
           className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[14px] border-4 border-[#3a2316] bg-[#ffc83d] pb-1 shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#d99a12] transition-transform active:translate-y-[2px]"
         >
@@ -492,9 +499,13 @@ export default function StoryChapterPage({
                 : `Bagus! ${correctCount} kata sudah tepat`}
             </p>
             <p className="mt-0.5 font-kid text-[17px] text-[#3a2316]">
-              {missedCount > 0
-                ? `Bisa lanjut cari benda, atau baca ulang (${missedCount} kata bisa dilatih).`
-                : "Semua kata sudah kamu baca dengan baik!"}
+              {isChapterCompleted || isStoryCompleted
+                ? missedCount > 0
+                  ? `Bab ini sudah selesai! Bisa baca ulang (${missedCount} kata bisa dilatih) atau lanjut baca bab lain.`
+                  : "Bab ini sudah selesai! Kamu bisa baca ulang atau lanjut baca bab lain."
+                : missedCount > 0
+                  ? `Bisa lanjut cari benda, atau baca ulang (${missedCount} kata bisa dilatih).`
+                  : "Semua kata sudah kamu baca dengan baik!"}
             </p>
           </div>
         )}
@@ -508,18 +519,48 @@ export default function StoryChapterPage({
         {/* Bottom Action Buttons */}
         {isPassed ? (
           <div className="flex flex-col gap-2.5">
-            <Link
-              href={`/play/hunt/${story.id}/${chapter.id}`}
-              className="flex h-[74px] w-full items-center justify-center gap-2.5 rounded-[18px] border-4 border-[#3a2316] bg-[#74c947] pb-1 font-display text-[28px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#4e9c2b] transition-transform active:translate-y-[2px]"
-            >
-              <span>Lanjut Cari Benda</span>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/assets/kid/icon-arrow-right.svg"
-                alt=""
-                className="h-[30px] w-[30px] object-contain"
-              />
-            </Link>
+            {isChapterCompleted || isStoryCompleted ? (
+              hasNextChapter ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopSpeaking();
+                    if (stt.isListening) stt.stop();
+                    setSelectedChapterIndex(chapterIndex + 1);
+                  }}
+                  className="flex h-[74px] w-full items-center justify-center gap-2.5 rounded-[18px] border-4 border-[#3a2316] bg-[#74c947] pb-1 font-display text-[28px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#4e9c2b] transition-transform active:translate-y-[2px]"
+                >
+                  <span>Bab Berikutnya</span>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/assets/kid/icon-arrow-right.svg"
+                    alt=""
+                    className="h-[30px] w-[30px] object-contain"
+                  />
+                </button>
+              ) : (
+                <Link
+                  href={`/play/story/${story.id}/completed`}
+                  onClick={() => stopSpeaking()}
+                  className="flex h-[74px] w-full items-center justify-center gap-2.5 rounded-[18px] border-4 border-[#3a2316] bg-[#74c947] pb-1 font-display text-[26px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#4e9c2b] transition-transform active:translate-y-[2px]"
+                >
+                  <span>Kembali ke Cerita Selesai</span>
+                </Link>
+              )
+            ) : (
+              <Link
+                href={`/play/hunt/${story.id}/${chapter.id}`}
+                className="flex h-[74px] w-full items-center justify-center gap-2.5 rounded-[18px] border-4 border-[#3a2316] bg-[#74c947] pb-1 font-display text-[28px] text-[#3a2316] shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#4e9c2b] transition-transform active:translate-y-[2px]"
+              >
+                <span>Lanjut Cari Benda</span>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/assets/kid/icon-arrow-right.svg"
+                  alt=""
+                  className="h-[30px] w-[30px] object-contain"
+                />
+              </Link>
+            )}
 
             <div className="grid grid-cols-2 gap-2.5">
               <button
