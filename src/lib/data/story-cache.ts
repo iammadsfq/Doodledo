@@ -1,12 +1,46 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { Story, StoryChapter } from "@/types/doodledo";
+import type { CharacterRig, Story, StoryChapter } from "@/types/doodledo";
 
 const STORAGE_PREFIX = "doodledo_story_cache_v1:";
+const RIG_STORAGE_PREFIX = "doodledo_rig_v1:";
 const memoryCache = new Map<number, Story>();
+const rigMemoryCache = new Map<number, CharacterRig>();
 const inFlightPrefetch = new Map<number, Promise<Story | null>>();
 const listeners = new Set<() => void>();
+
+function getSavedRig(storyId: number): CharacterRig | undefined {
+  const inMem = rigMemoryCache.get(storyId);
+  if (inMem) return inMem;
+  if (typeof window === "undefined") return undefined;
+  try {
+    const raw = window.localStorage.getItem(`${RIG_STORAGE_PREFIX}${storyId}`);
+    if (!raw) return undefined;
+    const parsed = JSON.parse(raw) as CharacterRig;
+    if (parsed && typeof parsed.rigType === "string") {
+      rigMemoryCache.set(storyId, parsed);
+      return parsed;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return undefined;
+}
+
+function saveRig(storyId: number, rig: CharacterRig | undefined): void {
+  if (!rig) return;
+  rigMemoryCache.set(storyId, rig);
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      `${RIG_STORAGE_PREFIX}${storyId}`,
+      JSON.stringify(rig),
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function notify() {
   listeners.forEach((fn) => fn());
@@ -35,8 +69,10 @@ export function getCachedStory(storyId: string | number): Story | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Story;
     if (parsed && parsed.id === id && Array.isArray(parsed.chapters)) {
-      memoryCache.set(id, parsed);
-      return parsed;
+      const mergedRig = parsed.characterRig ?? getSavedRig(id);
+      const hydrated = mergedRig ? { ...parsed, characterRig: mergedRig } : parsed;
+      memoryCache.set(id, hydrated);
+      return hydrated;
     }
   } catch {
     // ignore storage errors
@@ -60,12 +96,19 @@ export function setCachedStory(story: Story): void {
   if (!story || !Number.isFinite(story.id) || !Array.isArray(story.chapters)) {
     return;
   }
-  memoryCache.set(story.id, story);
+  if (story.characterRig) {
+    saveRig(story.id, story.characterRig);
+  }
+  const mergedRig = story.characterRig ?? getSavedRig(story.id);
+  const enriched: Story = mergedRig
+    ? { ...story, characterRig: mergedRig }
+    : story;
+  memoryCache.set(story.id, enriched);
   if (typeof window !== "undefined") {
     try {
       window.sessionStorage.setItem(
         `${STORAGE_PREFIX}${story.id}`,
-        JSON.stringify(story),
+        JSON.stringify(enriched),
       );
     } catch {
       // Ignore sessionStorage quota errors (RAM cache still holds the story).

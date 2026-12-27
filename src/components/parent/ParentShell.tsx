@@ -17,7 +17,7 @@ import { useParentWorkspace } from "./ParentWorkspaceContext";
 const NAV_ITEMS = [
   { href: "/parent", label: "Galeri" },
   { href: "/parent/progress", label: "Progres Baca" },
-  { href: "/parent/privacy", label: "Privasi" },
+  { href: "/parent/privacy", label: "Setelan" },
 ];
 
 const AGE_WORD_HINTS: Record<number, string> = {

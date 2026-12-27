@@ -266,6 +266,13 @@ export default function StoryChapterPage({
   const isRecording = stt.isListening || isChecking;
   const isFailed = Boolean(evalResult && !evalResult.passed && !isRecording);
   const isPassed = Boolean(canProceed && !isRecording);
+  const liveCorrectCount = stt.isListening
+    ? displayTokens.filter((t) => t.normalized.length > 0 && t.status === "correct")
+        .length
+    : 0;
+  const effectiveAnimState: CharacterAnimState = stt.isListening
+    ? "listening"
+    : animState;
 
   return (
     <div className="relative flex flex-1 flex-col bg-[#2e4a7d]">
@@ -349,7 +356,9 @@ export default function StoryChapterPage({
               src={story.characterImageUrl}
               alt={story.characterName}
               archetype={story.motionArchetype}
-              state={animState}
+              rig={story.characterRig}
+              state={effectiveAnimState}
+              reactPulse={liveCorrectCount}
               size="sm"
             />
           </div>

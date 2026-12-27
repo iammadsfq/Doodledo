@@ -12,7 +12,12 @@ import { removePaperBackgroundAndCrop } from "@/lib/media/image-processor";
 import { useImagePaste } from "@/lib/media/useImagePaste";
 import { setCachedStory } from "@/lib/data/story-cache";
 import { soundEngine } from "@/lib/audio/sound-engine";
-import type { CharacterAnalysis, MotionArchetype, Story } from "@/types/doodledo";
+import type {
+  CharacterAnalysis,
+  CharacterRig,
+  MotionArchetype,
+  Story,
+} from "@/types/doodledo";
 
 type ScanStep = "camera" | "draw" | "analyzing" | "preview" | "generating";
 
@@ -34,6 +39,9 @@ export default function ScanCharacterPage() {
   const [dominantColors, setDominantColors] = useState<string[]>(["#8b6be8"]);
   const [visualTraits, setVisualTraits] = useState<string[]>([]);
   const [mood, setMood] = useState<string>("ceria");
+  const [characterRig, setCharacterRig] = useState<CharacterRig | undefined>(
+    undefined,
+  );
   const [suggestedNames, setSuggestedNames] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
 
@@ -100,6 +108,7 @@ export default function ScanCharacterPage() {
 
         setCroppedImage(cleaned);
         setCharacterName("");
+        setCharacterRig(undefined);
         setSuggestedNames([]);
         setStep("analyzing");
 
@@ -122,6 +131,7 @@ export default function ScanCharacterPage() {
           setDominantColors(data.analysis.dominantColors);
           setVisualTraits(data.analysis.visualTraits ?? []);
           setMood(data.analysis.mood ?? "ceria");
+          setCharacterRig(data.analysis.rig);
           const safeNames = (data.analysis.suggestedNames ?? [])
             .map((n) => n.trim().slice(0, 9))
             .filter(Boolean)
@@ -185,6 +195,7 @@ export default function ScanCharacterPage() {
           mood,
           localHour: new Date().getHours(),
           characterImageDataUrl: croppedImage,
+          characterRig,
         }),
       });
       if (!res.ok) throw new Error("Gagal membuat cerita");
@@ -232,7 +243,8 @@ export default function ScanCharacterPage() {
                 src={croppedImage}
                 alt={characterName || "Tokoh"}
                 archetype={archetype}
-                state="idle"
+                rig={characterRig}
+                state={isAnalyzing ? "curious" : "idle"}
                 size="md"
               />
             ) : (
@@ -301,6 +313,7 @@ export default function ScanCharacterPage() {
               src={croppedImage}
               alt={displayName}
               archetype={archetype}
+              rig={characterRig}
               state="idle"
               size="md"
             />

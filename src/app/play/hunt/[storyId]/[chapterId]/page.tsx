@@ -247,6 +247,7 @@ export default function TreasureHuntPage({
               src={story.characterImageUrl}
               alt={story.characterName}
               archetype={story.motionArchetype}
+              rig={story.characterRig}
               state="curious"
               size="md"
             />
@@ -319,6 +320,7 @@ export default function TreasureHuntPage({
                 src={story.characterImageUrl}
                 alt={story.characterName}
                 archetype={story.motionArchetype}
+                rig={story.characterRig}
                 state="celebrate"
                 size="sm"
               />

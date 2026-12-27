@@ -5,7 +5,50 @@ export type MotionArchetype =
   | "roller"
   | "floater";
 
-export type CharacterAnimState = "idle" | "talking" | "celebrate" | "curious";
+export type CharacterAnimState =
+  | "idle"
+  | "listening"
+  | "talking"
+  | "celebrate"
+  | "curious";
+
+export type RigType =
+  | "humanoid"
+  | "winged"
+  | "quadruped"
+  | "wheeled"
+  | "general";
+
+export interface RigBone {
+  /** Normalized [0..1] joint anchor inside the cropped character image */
+  pivotX: number;
+  pivotY: number;
+  /** Normalized [0..1] distal end (hand, wingtip, tailtip, foot) */
+  tipX: number;
+  tipY: number;
+}
+
+export interface RigCircle {
+  /** Normalized [0..1] center and radius */
+  cx: number;
+  cy: number;
+  r: number;
+}
+
+export interface CharacterRig {
+  rigType: RigType;
+  confidence: number;
+  head?: RigCircle;
+  leftArm?: RigBone;
+  rightArm?: RigBone;
+  leftWing?: RigBone;
+  rightWing?: RigBone;
+  tail?: RigBone;
+  leftLeg?: RigBone;
+  rightLeg?: RigBone;
+  leftWheel?: RigCircle;
+  rightWheel?: RigCircle;
+}
 
 export type ChapterStatus = "locked" | "active" | "read_passed" | "completed";
 
@@ -24,6 +67,7 @@ export interface CharacterAnalysis {
   suggestedNames: string[];
   visualTraits?: string[];
   mood?: string;
+  rig?: CharacterRig;
 }
 
 export interface ParentSettings {
@@ -74,6 +118,7 @@ export interface Story {
   motionArchetype: MotionArchetype;
   dominantColors: string[];
   characterImageUrl: string;
+  characterRig?: CharacterRig;
   status: StoryStatus;
   totalChapters: number;
   completedChapters: number;

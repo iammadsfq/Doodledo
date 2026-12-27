@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireActiveChild } from "@/lib/auth/require-child";
 import { generateDynamicStory } from "@/lib/ai/gemini";
+import { sanitizeCharacterRig } from "@/lib/motion/rig";
 import {
   createStoryWithChapters,
   getRecentStoryContextForChild,
@@ -16,6 +17,7 @@ const bodySchema = z.object({
   mood: z.string().optional(),
   localHour: z.number().int().min(0).max(23).optional(),
   characterImageDataUrl: z.string().min(5),
+  characterRig: z.unknown().optional(),
 });
 
 export async function POST(request: Request) {
@@ -41,6 +43,10 @@ export async function POST(request: Request) {
       recentTargets: recentContext.recentTargets,
     });
 
+    const characterRig = input.characterRig
+      ? sanitizeCharacterRig(input.characterRig)
+      : undefined;
+
     const story = await createStoryWithChapters({
       parentId: child.parentId,
       childId: child.id,
@@ -50,6 +56,7 @@ export async function POST(request: Request) {
       motionArchetype: input.motionArchetype,
       dominantColors: input.dominantColors,
       characterImageDataUrl: input.characterImageDataUrl,
+      characterRig,
       chapters: generated.chapters,
     });
 

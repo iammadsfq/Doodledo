@@ -5,6 +5,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { isSupabaseAdminConfigured, isTestMode } from "@/lib/supabase/env";
 import { DEMO_PARENT_ID } from "@/lib/auth/parent-session";
 import type {
+  CharacterRig,
   ChildProfile,
   LiteracySummary,
   MotionArchetype,
@@ -744,6 +745,7 @@ export async function createStoryWithChapters(input: {
   motionArchetype: MotionArchetype;
   dominantColors: string[];
   characterImageDataUrl: string;
+  characterRig?: CharacterRig;
   chapters: Array<{
     chapterNumber: number;
     storyText: string;
@@ -814,6 +816,7 @@ export async function createStoryWithChapters(input: {
       characterImageUrl:
         (await resolveMediaUrl(storyRow.character_image_path)) ??
         input.characterImageDataUrl,
+      characterRig: input.characterRig,
       status: storyRow.status,
       totalChapters: storyRow.total_chapters,
       completedChapters: storyRow.completed_chapters,
@@ -856,6 +859,7 @@ export async function createStoryWithChapters(input: {
     motionArchetype: input.motionArchetype,
     dominantColors: input.dominantColors,
     characterImageUrl: storedPath,
+    characterRig: input.characterRig,
     status: "in_progress",
     totalChapters: input.chapters.length,
     completedChapters: 0,

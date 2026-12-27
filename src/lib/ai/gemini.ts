@@ -5,6 +5,7 @@ import {
   buildReadingLevelPrompt,
   getReadingLevelForAge,
 } from "@/lib/story/reading-levels";
+import { GENERAL_RIG, sanitizeCharacterRig } from "@/lib/motion/rig";
 import type {
   CharacterAnalysis,
   HuntValidationResult,
@@ -53,6 +54,7 @@ const characterAnalysisSchema = z.object({
   suggestedNames: z.array(z.string()).min(1).max(4),
   visualTraits: z.array(z.string()).default([]),
   mood: z.string().default("ceria"),
+  rig: z.unknown().optional(),
 });
 
 const generatedStorySchema = z.object({
@@ -121,6 +123,7 @@ export async function analyzeCharacterImage(
       suggestedNames: ["Kiko", "Bobo", "Milo"],
       visualTraits: ["sayap mungil", "ekspresi ceria"],
       mood: "ceria",
+      rig: GENERAL_RIG,
     };
   }
 
@@ -143,8 +146,15 @@ export async function analyzeCharacterImage(
               text: [
                 "Analisa gambar karakter buatan tangan anak usia 5-7 tahun ini.",
                 "Aturan suggestedNames: berikan tepat 3 nama panggilan lucu, 1 kata, MAKSIMAL 9 huruf, mudah dibaca anak 5-7 tahun (contoh: Kiko, Momo, Gigo, Piko, Meong, Boni). DILARANG nama lebih dari 9 huruf atau gabungan 2 kata.",
+                "AUTO-RIGGING 2D (opsional): Periksa apakah karakter punya bagian tubuh yang JELAS terpisah dan bisa digerakkan, menggunakan koordinat normalisasi 0.0–1.0 (0,0 = pojok kiri atas gambar, 1,1 = pojok kanan bawah):",
+                "- rigType 'humanoid' (orang, robot, monster bertangan/berkaki jelas): isi head {cx,cy,r}, leftArm/rightArm/leftLeg/rightLeg {pivotX,pivotY,tipX,tipY} (pivot di bahu/pinggul, tip di ujung tangan/kaki).",
+                "- rigType 'winged' (burung, naga, kupu-kupu, lebah, peri bersayap jelas): isi leftWing/rightWing {pivotX,pivotY,tipX,tipY} (pivot menempel badan, tip di ujung sayap) dan opsional head/tail.",
+                "- rigType 'quadruped' (kucing, anjing, kelinci, kuda): isi head {cx,cy,r} dan/atau tail {pivotX,pivotY,tipX,tipY} (pivot di pangkal ekor, tip di ujung ekor).",
+                "- rigType 'wheeled' (mobil, bus, truk, sepeda): isi leftWheel/rightWheel {cx,cy,r}.",
+                "- rigType 'general' (FALLBACK): jika bentuknya bulat menyatu tanpa anggota gerak menonjol (mis. awan, bintang, bola, hantu bulat, gambar abstrak) atau kamu kurang yakin (confidence < 0.6), pilih rigType 'general' dengan confidence 0.",
+                "Hanya isi bagian tubuh yang benar-benar terlihat jelas di gambar; jangan mengarang koordinat.",
                 "Balas HANYA JSON valid dengan format:",
-                `{"characterType":"kata benda singkat bahasa Indonesia (mis. kucing/naga/robot/kelinci/mobil/monster)","motionArchetype":"flyer|bouncy|walker|roller|floater","dominantColors":["#hex"],"suggestedNames":["Nama1","Nama2","Nama3"],"visualTraits":["ciri visual 1","ciri visual 2"],"mood":"ceria|penasaran|jahil|ramah|pemberani"}`,
+                `{"characterType":"kata benda singkat bahasa Indonesia (mis. kucing/naga/robot/kelinci/mobil/monster)","motionArchetype":"flyer|bouncy|walker|roller|floater","dominantColors":["#hex"],"suggestedNames":["Nama1","Nama2","Nama3"],"visualTraits":["ciri visual 1","ciri visual 2"],"mood":"ceria|penasaran|jahil|ramah|pemberani","rig":{"rigType":"humanoid|winged|quadruped|wheeled|general","confidence":0.0}}`,
               ].join(" "),
             },
           ],
@@ -157,6 +167,7 @@ export async function analyzeCharacterImage(
     return {
       ...parsed,
       suggestedNames: sanitizeSuggestedNames(parsed.suggestedNames),
+      rig: sanitizeCharacterRig(parsed.rig),
     };
   } catch (err) {
     console.error("[gemini:analyzeCharacterImage] fallback triggered:", err);
@@ -167,6 +178,7 @@ export async function analyzeCharacterImage(
       suggestedNames: ["Kiko", "Bobo", "Lulu"],
       visualTraits: ["tubuh lucu", "senyum lebar"],
       mood: "ceria",
+      rig: GENERAL_RIG,
     };
   }
 }

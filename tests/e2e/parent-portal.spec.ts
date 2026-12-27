@@ -95,8 +95,8 @@ test.describe("Parent Web Portal", () => {
     await dialog.getByRole("button", { name: "Simpan" }).click();
     await expect(dialog).toBeHidden();
 
-    // Navigate to Privacy page
-    await page.getByRole("link", { name: "Privasi" }).click();
+    // Navigate to Settings page
+    await page.getByRole("link", { name: "Setelan" }).click();
     await page.waitForURL(/\/parent\/privacy/);
 
     const deleteBtn = page.getByRole("button", {

@@ -233,6 +233,7 @@ export default function ArCharacterPage({
             src={story.characterImageUrl}
             alt={story.characterName}
             archetype={story.motionArchetype}
+            rig={story.characterRig}
             state={animState}
             onTap={() => {
               setPos({ x: 0, y: 0 });
@@ -244,6 +245,7 @@ export default function ArCharacterPage({
             src={story.characterImageUrl}
             alt={story.characterName}
             archetype={story.motionArchetype}
+            rig={story.characterRig}
             state={animState}
             size="lg"
             tiltX={tilt.x}
