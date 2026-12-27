@@ -44,24 +44,27 @@ function getActiveChapterIndex(story: Story | null): number {
 
 export default function StoryChapterPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ storyId: string }>;
+  searchParams: Promise<{ chapter?: string }>;
 }) {
   const { storyId } = use(params);
+  const { chapter: chapterParam } = use(searchParams);
   const router = useRouter();
   const story = useCachedStory(storyId);
   const [loadError, setLoadError] = useState(false);
   const [selectedChapterIndex, setSelectedChapterIndex] = useState<
     number | null
-  >(() => {
-    if (typeof window === "undefined") return null;
-    const raw = new URLSearchParams(window.location.search).get("chapter");
-    const parsed = raw ? Number.parseInt(raw, 10) : Number.NaN;
-    if (!Number.isFinite(parsed) || parsed < 1) return null;
-    return parsed - 1;
-  });
+  >(null);
+  const initialChapterIndex = useMemo(() => {
+    const parsed = chapterParam ? Number.parseInt(chapterParam, 10) : Number.NaN;
+    return Number.isFinite(parsed) && parsed >= 1 ? parsed - 1 : null;
+  }, [chapterParam]);
+  const rawChapterIndex =
+    selectedChapterIndex ?? initialChapterIndex ?? getActiveChapterIndex(story);
   const chapterIndex = Math.min(
-    selectedChapterIndex ?? getActiveChapterIndex(story),
+    Math.max(0, rawChapterIndex),
     Math.max(0, (story?.chapters?.length ?? 1) - 1),
   );
   const [evalByChapter, setEvalByChapter] = useState<
