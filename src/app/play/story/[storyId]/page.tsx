@@ -419,18 +419,17 @@ export default function StoryChapterPage({
           <div className="flex flex-wrap gap-x-1.5 gap-y-2 font-kid text-[22.5px] leading-[1.48] text-[#3a2316]">
             {displayTokens.map((item, idx) => {
               const isClue = clueIndices.has(idx);
-              const tokenClass =
-                item.status === "correct"
-                  ? isClue
-                    ? "rounded-[7px] bg-[#ddf3c8] px-1.5 font-bold text-[#23641a] ring-2 ring-[#ffc83d]"
-                    : "rounded-[7px] bg-[#ddf3c8] px-1 text-[#23641a]"
+              const tokenClass = isClue
+                ? item.status === "correct"
+                  ? "rounded-[7px] bg-[#ddf3c8] px-1.5 font-bold text-[#23641a] ring-2 ring-[#ffc83d]"
+                  : "rounded-[7px] bg-[#ffc83d] px-1.5 font-bold text-[#3a2316]"
+                : item.status === "correct"
+                  ? "rounded-[7px] bg-[#ddf3c8] px-1 text-[#23641a]"
                   : item.status === "skipped"
                     ? "rounded-[7px] bg-[#e6dfd1] px-1 text-[#8a7d6d]"
-                    : isClue
-                      ? "rounded-[7px] bg-[#ffc83d] px-1.5 font-bold text-[#3a2316]"
-                      : item.status === "missed"
-                        ? "rounded-[7px] bg-[#ffe0c2] px-1 text-[#97380b] underline decoration-[#c75f1b] decoration-wavy decoration-2 underline-offset-4"
-                        : "rounded-[7px] px-0.5 hover:bg-[#f2ddb0]/60";
+                    : item.status === "missed"
+                      ? "rounded-[7px] bg-[#ffe0c2] px-1 text-[#97380b] underline decoration-[#c75f1b] decoration-wavy decoration-2 underline-offset-4"
+                      : "rounded-[7px] px-1 hover:bg-[#f2ddb0]/60";
 
               return (
                 <button

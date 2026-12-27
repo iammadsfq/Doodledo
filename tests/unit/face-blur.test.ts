@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   expandFaceBox,
+  isLikelyHumanFaceRegion,
   pixelateEllipseInImageData,
 } from "@/lib/media/face-blur";
 
@@ -63,5 +64,41 @@ describe("on-device face blur utilities", () => {
     expect(data[centerIdx]).toBeGreaterThan(100);
     expect(data[centerIdx]).toBeLessThan(160);
     expect(data[centerIdx]).toBe(data[neighborIdx]);
+  });
+
+  it("rejects bright white ceiling lamps while accepting human skin-tone regions", () => {
+    const w = 64;
+    const h = 64;
+    const lampData = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < lampData.length; i += 4) {
+      lampData[i] = 248;
+      lampData[i + 1] = 248;
+      lampData[i + 2] = 245;
+      lampData[i + 3] = 255;
+    }
+    expect(
+      isLikelyHumanFaceRegion(lampData, w, h, {
+        originX: 16,
+        originY: 16,
+        width: 32,
+        height: 32,
+      }),
+    ).toBe(false);
+
+    const skinData = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < skinData.length; i += 4) {
+      skinData[i] = 210;
+      skinData[i + 1] = 158;
+      skinData[i + 2] = 126;
+      skinData[i + 3] = 255;
+    }
+    expect(
+      isLikelyHumanFaceRegion(skinData, w, h, {
+        originX: 16,
+        originY: 16,
+        width: 32,
+        height: 32,
+      }),
+    ).toBe(true);
   });
 });

@@ -17,7 +17,7 @@ const LOCAL_MODEL_URL = "/models/blaze_face_short_range.tflite";
 const MEDIAPIPE_WASM_URL =
   "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm";
 const INIT_TIMEOUT_MS = 3500;
-const MIN_FACE_CONFIDENCE = 0.45;
+const MIN_FACE_CONFIDENCE = 0.78;
 
 type FaceDetectorInstance = {
   detect: (image: HTMLCanvasElement) => {
@@ -57,6 +57,67 @@ function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T
         }
       });
   });
+}
+
+/**
+ * Secondary pixel-level sanity check in YCbCr color space to reject obvious
+ * non-face false positives from BlazeFace (e.g. glowing white ceiling lamps,
+ * grey walls, or monochrome household objects).
+ */
+export function isLikelyHumanFaceRegion(
+  data: Uint8ClampedArray,
+  imgWidth: number,
+  imgHeight: number,
+  box: FaceBox,
+): boolean {
+  if (box.width < 12 || box.height < 12) return false;
+  const aspect = box.width / box.height;
+  if (aspect < 0.45 || aspect > 2.0) return false;
+
+  const xStart = Math.max(0, Math.floor(box.originX));
+  const yStart = Math.max(0, Math.floor(box.originY));
+  const xEnd = Math.min(imgWidth, Math.ceil(box.originX + box.width));
+  const yEnd = Math.min(imgHeight, Math.ceil(box.originY + box.height));
+
+  const step = Math.max(1, Math.floor(Math.min(box.width, box.height) / 16));
+  let total = 0;
+  let skinCount = 0;
+  let blownOutWhiteCount = 0;
+
+  for (let y = yStart; y < yEnd; y += step) {
+    for (let x = xStart; x < xEnd; x += step) {
+      const i = (y * imgWidth + x) * 4;
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+      total++;
+
+      if (r >= 235 && g >= 235 && b >= 235) {
+        blownOutWhiteCount++;
+        continue;
+      }
+
+      // Broad YCbCr human skin-tone envelope (covers light to dark skin tones)
+      const yLuma = 0.299 * r + 0.587 * g + 0.114 * b;
+      const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+      const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+
+      if (
+        yLuma >= 35 &&
+        yLuma <= 235 &&
+        cb >= 77 &&
+        cb <= 127 &&
+        cr >= 133 &&
+        cr <= 175
+      ) {
+        skinCount++;
+      }
+    }
+  }
+
+  if (total === 0) return false;
+  if (blownOutWhiteCount / total > 0.55) return false;
+  return skinCount / total >= 0.15;
 }
 
 /**
@@ -261,21 +322,30 @@ export async function sanitizeFindingPhoto(
       if (detector) {
         try {
           const result = detector.detect(canvas);
-          const validBoxes = (result.detections ?? [])
+          const rawBoxes = (result.detections ?? [])
             .filter((d) => {
-              const score = d.categories?.[0]?.score ?? 1;
+              const score = d.categories?.[0]?.score ?? 0;
               return Boolean(d.boundingBox) && score >= MIN_FACE_CONFIDENCE;
             })
-            .map((d) => expandFaceBox(d.boundingBox!, width, height))
-            .filter((b) => b.width >= 8 && b.height >= 8);
+            .map((d) => d.boundingBox!)
+            .filter((b) => b.width >= 12 && b.height >= 12);
 
-          if (validBoxes.length > 0) {
+          if (rawBoxes.length > 0) {
             const imgData = ctx.getImageData(0, 0, width, height);
-            for (const box of validBoxes) {
-              pixelateEllipseInImageData(imgData.data, width, height, box);
+            const verifiedBoxes = rawBoxes
+              .filter((raw) =>
+                isLikelyHumanFaceRegion(imgData.data, width, height, raw),
+              )
+              .map((raw) => expandFaceBox(raw, width, height))
+              .filter((b) => b.width >= 8 && b.height >= 8);
+
+            if (verifiedBoxes.length > 0) {
+              for (const box of verifiedBoxes) {
+                pixelateEllipseInImageData(imgData.data, width, height, box);
+              }
+              ctx.putImageData(imgData, 0, 0);
+              facesBlurred = verifiedBoxes.length;
             }
-            ctx.putImageData(imgData, 0, 0);
-            facesBlurred = validBoxes.length;
           }
         } catch {
           // Graceful fallback: keep EXIF-stripped photo if detection throws

@@ -693,14 +693,6 @@ export default function PlayHomePage() {
           <User className="h-5 w-5 stroke-[2.5]" />
           <span>Buka Web Orang Tua</span>
         </button>
-
-        <button
-          type="button"
-          onClick={() => setParentGateOpen(false)}
-          className="flex h-[50px] w-full items-center justify-center rounded-[14px] border-[3px] border-[#3a2316] bg-[#fff7e3] pb-0.5 font-display text-[18px] text-[#3a2316] shadow-[0_3px_0_#3a2316,inset_0_-4px_0_0_#e3cb96]"
-        >
-          Kembali ke Anak
-        </button>
       </ParentalGateModal>
     </div>
   );

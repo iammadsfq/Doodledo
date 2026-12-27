@@ -391,7 +391,7 @@ export default function ParentStoryDetailPage({
             {/* Up to 5 Most Recent Failed Photos */}
             <div className="mt-6">
               <h3 className="font-display text-[20px] text-[#3a2316]">
-                Foto Percobaan Salah ({modalFailedPhotos.length} terbaru)
+                Foto Percobaan Salah
               </h3>
 
               {modalFailedPhotos.length > 0 ? (
