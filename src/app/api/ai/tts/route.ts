@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
 import { z } from "zod";
+import { isTestMode } from "@/lib/supabase/env";
 
 export const runtime = "nodejs";
 
@@ -74,6 +75,12 @@ async function synthesizeEdgeMp3(
 }
 
 export async function POST(request: Request) {
+  if (isTestMode()) {
+    return NextResponse.json(
+      { error: "Edge TTS skipped in test mode" },
+      { status: 503 },
+    );
+  }
   try {
     const parsed = bodySchema.parse(await request.json());
     const safeText = escapeXml(parsed.text);

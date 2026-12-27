@@ -6,6 +6,50 @@ const TINY_PNG_BUFFER = Buffer.from(
   "base64",
 );
 
+async function installMockSpeechRecognition(page: Page) {
+  await page.addInitScript(() => {
+    class MockSpeechRecognition {
+      lang = "id-ID";
+      continuous = true;
+      interimResults = true;
+      onresult: ((e: unknown) => void) | null = null;
+      onerror: ((e: unknown) => void) | null = null;
+      onend: (() => void) | null = null;
+
+      start() {
+        const spoken =
+          (window as unknown as { __MOCK_SPOKEN_TEXT__?: string })
+            .__MOCK_SPOKEN_TEXT__ || "";
+        window.setTimeout(() => {
+          if (this.onresult && spoken) {
+            this.onresult({
+              results: {
+                length: 1,
+                0: { isFinal: true, 0: { transcript: spoken } },
+              },
+            });
+          }
+        }, 60);
+      }
+
+      stop() {
+        window.setTimeout(() => {
+          this.onend?.();
+        }, 40);
+      }
+
+      abort() {
+        this.onend?.();
+      }
+    }
+
+    (window as unknown as Record<string, unknown>).SpeechRecognition =
+      MockSpeechRecognition;
+    (window as unknown as Record<string, unknown>).webkitSpeechRecognition =
+      MockSpeechRecognition;
+  });
+}
+
 async function enterPairingCode(page: Page, code: string) {
   for (const digit of code) {
     await page.getByRole("button", { name: digit, exact: true }).click();
@@ -51,7 +95,7 @@ test.describe("Child Mobile PWA Journey", () => {
     page,
   }) => {
     await page.goto("/");
-    await page.getByRole("link", { name: /Aplikasi Anak/i }).click();
+    await page.getByRole("button", { name: /Aplikasi Anak/i }).click();
     await page.waitForURL(/\/play$/);
 
     // Invalid 6-digit code shows friendly error
@@ -67,11 +111,10 @@ test.describe("Child Mobile PWA Journey", () => {
     await page.getByRole("button", { name: "Masuk" }).click();
     await expect(page.getByRole("heading", { name: /Halo, Rafa!/i })).toBeVisible();
 
-    // Navigating to home `/` while child session is active gates Web Orang Tua
+    // Clicking Web Orang Tua from `/` clears parent auth and always lands on /parent/login
     await page.goto("/");
     await page.getByRole("button", { name: /Web Orang Tua/i }).click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-    await page.getByRole("button", { name: "Tutup" }).click();
+    await page.waitForURL(/\/parent\/login$/);
 
     // Back in `/play`, opening `Ortu` opens Parental Gate and allows full Child Logout
     await page.goto("/play");
@@ -94,9 +137,10 @@ test.describe("Child Mobile PWA Journey", () => {
     ).toBeVisible();
   });
 
-  test("scan drawing upload -> preview -> generate 5-chapter story -> AR -> reading -> treasure hunt", async ({
+  test("scan drawing upload -> preview -> generate 5-chapter story -> AR -> voice reading -> treasure hunt", async ({
     page,
   }) => {
+    await installMockSpeechRecognition(page);
     await pairAsDemoChild(page);
 
     // 1. Scan Character via Upload Foto
@@ -122,26 +166,28 @@ test.describe("Child Mobile PWA Journey", () => {
     await expect(page.getByText(/Hai, aku Jumbo!/i)).toBeVisible();
     await page.getByRole("link", { name: /Mulai Cerita/i }).click();
 
-    // 3. Story Chapter 1 Reading (using manual fallback to verify reading evaluation & unlock)
+    // 3. Story Chapter 1 Reading using real Baca Nyaring -> Stop flow (mocked Web Speech)
     await page.waitForURL(/\/play\/story\/\d+/);
     await expect(
       page.getByRole("heading", { name: /Bab 1: Orientasi/i }),
     ).toBeVisible();
 
-    await page.getByRole("button", { name: "Ketik manual" }).click();
-    const storyText = await page
+    const storyTokens = await page
       .locator("section")
       .first()
       .locator("button")
       .allInnerTexts();
-    const cleanSentence = storyText
-      .filter((t) => !/Ketik manual|Tutup ketik/i.test(t))
-      .join(" ");
+    const sentence = storyTokens.join(" ").trim();
+    expect(sentence.length).toBeGreaterThan(10);
 
-    await page
-      .getByPlaceholder("Ketik teks bacaan untuk uji...")
-      .fill(cleanSentence);
-    await page.getByRole("button", { name: "Cek" }).click();
+    await page.evaluate((text) => {
+      (window as unknown as { __MOCK_SPOKEN_TEXT__?: string }).__MOCK_SPOKEN_TEXT__ =
+        text;
+    }, sentence);
+
+    await page.getByRole("button", { name: /Baca Nyaring/i }).click();
+    await expect(page.getByText(/Aku mendengarkan/i)).toBeVisible();
+    await page.getByRole("button", { name: /Stop/i }).click();
 
     const huntLink = page.getByRole("link", { name: /Lanjut Cari Benda/i });
     await expect(huntLink).toBeVisible({ timeout: 10_000 });
@@ -207,7 +253,7 @@ test.describe("Child Mobile PWA Journey", () => {
       page.getByRole("button", { name: /Karakter 3D Piko/i }),
     ).toBeVisible();
 
-    // Toggle 3D -> 2D and back cleanly
+    // Toggle 3D -> 2D cleanly
     const toggle3d = page.getByRole("button", { name: "3D", exact: true });
     await toggle3d.click();
     await expect(

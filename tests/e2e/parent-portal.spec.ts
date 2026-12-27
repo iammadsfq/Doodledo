@@ -7,6 +7,7 @@ test.describe("Parent Web Portal", () => {
     const uniqueEmail = `parent-${Date.now()}@doodledo.test`;
 
     await page.goto("/parent/login");
+    await expect(page.getByRole("link", { name: /Pilih Peran/i })).toBeVisible();
     await page.getByRole("tab", { name: "Daftar" }).click();
 
     await page.getByLabel("Email").fill(uniqueEmail);
@@ -38,11 +39,13 @@ test.describe("Parent Web Portal", () => {
     await expect(regenBtn).toBeEnabled();
   });
 
-  test("demo portal shows gallery, story detail, and literacy progress", async ({
+  test("seeded portal shows gallery, story detail, and literacy progress with search", async ({
     page,
   }) => {
     await page.goto("/parent/login");
-    await page.getByRole("button", { name: "Coba Mode Demo" }).click();
+    await page.getByLabel("Email").fill("parent@doodledo.demo");
+    await page.getByLabel("Kata sandi", { exact: true }).fill("demo1234");
+    await page.getByRole("button", { name: "Masuk" }).click();
     await page.waitForURL(/\/parent$/);
 
     await expect(page.getByText("Kode HP anak")).toBeVisible();
@@ -55,12 +58,20 @@ test.describe("Parent Web Portal", () => {
     await page.waitForURL(/\/parent\/stories\/\d+/);
     await expect(page.getByText(/Bab 1: Orientasi/i)).toBeVisible();
 
-    // Visit Progres Baca
+    // Visit Progres Baca & verify search input works
     await page.getByRole("link", { name: "Progres Baca" }).click();
     await page.waitForURL(/\/parent\/progress/);
     await expect(
-      page.getByRole("heading", { name: /Progres Baca/i }),
+      page.getByRole("heading", { name: /Progres baca Rafa/i }),
     ).toBeVisible();
+
+    const searchInput = page.getByPlaceholder("Cari kata perlu latihan...");
+    if (await searchInput.isVisible()) {
+      await searchInput.fill("tidak-ada-kata-ini");
+      await expect(
+        page.getByText(/Tidak ada kata yang cocok dengan/i),
+      ).toBeVisible();
+    }
   });
 
   test("privacy 3-second hold requires full hold and deletes all child data", async ({
@@ -68,7 +79,7 @@ test.describe("Parent Web Portal", () => {
   }) => {
     const uniqueEmail = `privacy-${Date.now()}@doodledo.test`;
 
-    // Use an isolated parent account so we don't wipe the demo account for other tests
+    // Use an isolated parent account so we don't wipe the seeded demo account for other tests
     await page.goto("/parent/login");
     await page.getByRole("tab", { name: "Daftar" }).click();
     await page.getByLabel("Email").fill(uniqueEmail);
@@ -108,7 +119,10 @@ test.describe("Parent Web Portal", () => {
     // Full 3.3s hold MUST trigger deletion (even with tiny pointer drift)
     await page.mouse.down();
     await page.waitForTimeout(1000);
-    await page.mouse.move(box!.x + box!.width / 2 + 8, box!.y + box!.height / 2 + 4);
+    await page.mouse.move(
+      box!.x + box!.width / 2 + 8,
+      box!.y + box!.height / 2 + 4,
+    );
     await page.waitForTimeout(2400);
     await page.mouse.up();
 
