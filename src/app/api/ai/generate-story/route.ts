@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireActiveChild } from "@/lib/auth/require-child";
 import { generateDynamicStory } from "@/lib/ai/gemini";
-import { createStoryWithChapters } from "@/lib/data/store";
+import {
+  createStoryWithChapters,
+  getRecentStoryContextForChild,
+} from "@/lib/data/store";
 
 const bodySchema = z.object({
   characterName: z.string().min(1).max(32),
@@ -23,6 +26,7 @@ export async function POST(request: Request) {
 
   try {
     const input = bodySchema.parse(await request.json());
+    const recentContext = await getRecentStoryContextForChild(child.id);
     const generated = await generateDynamicStory({
       characterName: input.characterName,
       characterType: input.characterType,
@@ -33,6 +37,8 @@ export async function POST(request: Request) {
       localHour: input.localHour,
       characterImageDataUrl: input.characterImageDataUrl,
       ageYears: child.ageYears,
+      recentStoryTitles: recentContext.recentTitles,
+      recentTargets: recentContext.recentTargets,
     });
 
     const story = await createStoryWithChapters({

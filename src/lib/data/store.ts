@@ -1020,6 +1020,64 @@ export async function listStoriesForChild(childId: number): Promise<Story[]> {
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
+export async function getRecentStoryContextForChild(
+  childId: number,
+  limit = 5,
+): Promise<{ recentTitles: string[]; recentTargets: string[] }> {
+  if (isSupabaseAdminConfigured()) {
+    const admin = createSupabaseAdminClient()!;
+    const { data: storyRows } = await admin
+      .from("stories")
+      .select("id, title")
+      .eq("child_id", childId)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+
+    const stories = storyRows ?? [];
+    if (stories.length === 0) {
+      return { recentTitles: [], recentTargets: [] };
+    }
+
+    const latestIds = stories.slice(0, 2).map((s) => s.id);
+    const { data: chapterRows } = await admin
+      .from("story_chapters")
+      .select("clue_highlight")
+      .in("story_id", latestIds);
+
+    return {
+      recentTitles: stories.map((s) => s.title).filter(Boolean),
+      recentTargets: Array.from(
+        new Set(
+          (chapterRows ?? [])
+            .map((c) => c.clue_highlight?.trim())
+            .filter((v): v is string => Boolean(v)),
+        ),
+      ),
+    };
+  }
+
+  const db = loadLocalDb();
+  const recentStories = db.stories
+    .filter((s) => s.childId === childId)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, limit);
+
+  const latestIds = new Set(recentStories.slice(0, 2).map((s) => s.id));
+  const recentTargets = Array.from(
+    new Set(
+      db.chapters
+        .filter((c) => latestIds.has(c.storyId))
+        .map((c) => c.clueHighlight.trim())
+        .filter(Boolean),
+    ),
+  );
+
+  return {
+    recentTitles: recentStories.map((s) => s.title).filter(Boolean),
+    recentTargets,
+  };
+}
+
 export async function recordChapterReading(input: {
   chapterId: number;
   childId: number;

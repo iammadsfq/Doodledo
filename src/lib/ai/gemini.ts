@@ -177,6 +177,8 @@ export async function generateDynamicStory(input: {
   localHour?: number;
   characterImageDataUrl?: string;
   ageYears?: number;
+  recentStoryTitles?: string[];
+  recentTargets?: string[];
 }): Promise<{
   title: string;
   chapters: Array<{
@@ -287,20 +289,25 @@ export async function generateDynamicStory(input: {
       }
     }
 
-    const storyAngles = [
-      "misteri kecil di sekitar rumah (seperti bayangan hilang, jejak lucu, atau suara aneh)",
-      "persiapan pesta kejutan atau pertunjukan mini yang seru",
-      "misi menyelamatkan mainan atau teman kecil yang tersesat",
-      "petualangan mencari warna, cahaya, atau benda ajaib di rumah",
-      "latihan bakat unik tokoh (terbang, melompat, berlayar, atau menyanyi)",
-    ];
-    const chosenAngle =
-      storyAngles[Math.floor(Math.random() * storyAngles.length)];
-
     const traitsText = input.visualTraits?.length
       ? `Ciri visual tokoh: ${input.visualTraits.join(", ")}.`
       : "";
     const moodText = input.mood ? `Ekspresi/sifat tokoh: ${input.mood}.` : "";
+    const recentTitles = (input.recentStoryTitles ?? [])
+      .map((t) => t.trim())
+      .filter(Boolean)
+      .slice(0, 5);
+    const recentTargets = (input.recentTargets ?? [])
+      .map((t) => t.trim())
+      .filter(Boolean)
+      .slice(0, 10);
+
+    const historyText = recentTitles.length
+      ? `RIWAYAT CERITA SEBELUMNYA (WAJIB BERBEDA): Anak sudah pernah memainkan cerita berjudul: ${recentTitles.map((t) => `"${t}"`).join(", ")}. Buat premis, konflik, dan judul yang benar-benar BARU dan tidak mengulang tema cerita-cerita tersebut.`
+      : "";
+    const recentTargetsText = recentTargets.length
+      ? `Target yang baru saja dicari di cerita terakhir: ${recentTargets.join(", ")}. Utamakan memilih benda atau kategori ciri yang BERBEDA agar permainan tetap segar dan tidak berulang.`
+      : "";
 
     parts.push({
       text: [
@@ -309,7 +316,9 @@ export async function generateDynamicStory(input: {
         traitsText,
         moodText,
         `Suasana waktu saat ini: ${timeOfDay} (jam ${hour}:00). WAJIB hadirkan latar suasana ${timeOfDay} secara alami di Bab 1 dan penutup Bab 5.`,
-        `Tema petualangan kali ini: ${chosenAngle}. Buat alur yang benar-benar khas untuk karakter ${name} si ${type}, BUKAN cerita generik makan sup/minum air.`,
+        `Rancang premis dan konflik petualangan yang ORIGINAL dan benar-benar lahir dari jati diri ${name} si ${type} (bentuk/warna/ekspresi, kebiasaan alaminya, gaya gerak ${input.motionArchetype}) serta suasana ${timeOfDay}. HINDARI cerita generik atau klise yang tidak nyambung dengan sifat tokoh.`,
+        historyText,
+        recentTargetsText,
         input.characterImageDataUrl?.startsWith("data:") &&
         !input.characterImageDataUrl.includes("svg")
           ? "Lihat gambar tokoh terlampir dan masukkan ciri khas visualnya (warna, bentuk tubuh, telinga/sayap/mata/ekspresi) secara alami ke dalam cerita!"
@@ -320,19 +329,17 @@ export async function generateDynamicStory(input: {
         "- Utamakan kata sehari-hari yang mudah dieja (2–3 suku kata). HINDARI kata sastra/formal/sulit seperti 'mengibaskan', 'menyatu', 'menyelidiki', 'bertransformasi', 'mengungkit', 'berkilauan'. Ganti dengan kata sederhana (mis. 'goyang', 'gabung lagi', 'lihat', 'buka', 'terang').",
         "- Murni Bahasa Indonesia, tanpa kata Inggris, tanpa emoji, dan tanpa markdown/tanda bintang.",
         "ATURAN KOHERENSI ALUR CERPEN 5 BAB (SEBAB-AKIBAT NYATA):",
-        "- Bab 1 (Orientasi): Latar waktu sekarang + perkenalkan ciri visual tokoh + mulai rasa ingin tahu yang secara logis membutuhkan target #1.",
+        "- Bab 1 (Orientasi): Latar waktu sekarang + perkenalkan ciri visual tokoh + mulai rasa ingin tahu/kegiatan khas tokoh yang secara logis membutuhkan target #1.",
         "- Bab 2 (Komplikasi): Sambung langsung dari hasil target #1, muncul masalah seru sesuai sifat tokoh, dan masalah itu secara logis membutuhkan target #2.",
         "- Bab 3 (Eskalasi): Rintangan makin seru sesuai gaya gerak tokoh; sebut kemajuan dari bab sebelumnya dan alasan logis mengapa tokoh butuh target #3.",
         "- Bab 4 (Klimaks): Puncak cerita yang menegangkan tapi ramah anak; target #4 adalah kunci untuk menyelesaikan masalah utama.",
         "- Bab 5 (Resolusi): Masalah selesai dengan bahagia, tokoh berterima kasih pada anak, lalu suasana penutup secara alami mengarah ke target #5 (mis. saat malam ingin istirahat nyaman → butuh benda yang empuk; saat pagi mau jalan-jalan → butuh sepatu/topi). DILARANG KERAS menempelkan benda yang tidak ada hubungannya dengan cerita!",
         "ATURAN CLUE & KALIMAT PENUTUP BAB (NATURAL, BUKAN PAKSAAN 'AYO FOTO...'):",
-        "- JANGAN menulis kalimat robotik seperti 'Ayo foto jam untuk menutup petualangan'. Utamakan koherensi cerita! Biarkan ajakan mencari benda/ciri menyatu dengan alasan di dalam cerita (contoh bagus: 'Ayo bantu Gigo mencari lampu agar bayangannya muncul.', 'Tolong temukan benda yang mengkilap untuk Gigo.', 'Malam makin larut, waktunya tidur nyenyak. Ayo cari benda yang empuk agar Gigo bisa istirahat.').",
+        "- JANGAN menulis kalimat robotik seperti 'Ayo foto jam untuk menutup petualangan'. Utamakan koherensi cerita! Biarkan ajakan mencari benda/ciri menyatu dengan alasan di dalam cerita (contoh gaya yang baik: 'Ayo bantu [Nama] mencari lampu agar ruangan jadi terang.', 'Tolong temukan benda yang mengkilap supaya [Nama] bisa bercermin.', 'Ayo cari benda yang empuk agar [Nama] bisa istirahat nyaman.').",
         "- Campurkan benda spesifik (2–3 bab, 1 kata umum tanpa embel-embel ukuran/bahan/lokasi seperti `lampu`, `buku`, `sendok`, `gelas`, `topi`, `sepatu`, `tas`) DAN target deskriptif terbuka (MINIMAL 2–3 bab, seperti `benda berbentuk bulat`, `benda yang mengkilap`, `benda yang empuk`, `benda berwarna biru`, `benda berbentuk kotak`).",
         "- Untuk target deskriptif: di `storyText` dan `clueHighlight` tulis frasa alaminya tanpa tanda kurung (mis. `benda yang mengkilap`), sedangkan di `targetObjectName` sertakan contoh dalam kurung (mis. `benda yang mengkilap (cermin, sendok, botol)`).",
         "- DILARANG benda khayalan yang tidak bisa ditemukan di rumah (seperti awan ajaib, tongkat sihir, embun bintang).",
         "- Pastikan ke-5 `targetObjectName` dari Bab 1 sampai Bab 5 semuanya BERBEDA satu sama lain.",
-        "CONTOH STANDAR KOHERENSI (JANGAN DI-COPY PERSIS, IKUTI KUALITAS ALURNYA):",
-        "Bab 1: 'Malam ini kamar terasa tenang. Gigo si monster ungu bulat ingin bermain bayangan. Ayo bantu Gigo mencari lampu agar bayangannya muncul.' (clue: lampu) -> Bab 2: 'Tiba-tiba bayangan Gigo lari sembunyi! Ia butuh contoh bentuk seperti tubuhnya agar bayangan itu mau keluar. Ayo cari benda berbentuk bulat di dekatmu.' (clue: benda berbentuk bulat) -> Bab 3: 'Bayangan Gigo mulai mengintip, tapi masih malu. Gigo ingin bercermin supaya terlihat ramah. Tolong temukan benda yang mengkilap untuk Gigo.' (clue: benda yang mengkilap).",
         "Pastikan `clueHighlight` adalah kata/frasa persis (case-insensitive) yang tertulis di dalam `storyText`, dan `hints` berisi 2 petunjuk bertingkat (petunjuk 1 tentang ciri/fungsi, petunjuk 2 tentang contoh benda atau lokasinya).",
         "Balas HANYA JSON valid dengan format:",
         `{"title":"Judul singkat dan seru tentang ${name}","chapters":[{"chapterNumber":1,"storyText":"...","clueHighlight":"kata/frasa target persis di storyText","targetObjectName":"nama benda atau kategori (contoh)","hints":["petunjuk 1","petunjuk 2"]}]}`,
