@@ -390,11 +390,19 @@ export async function generateDynamicStory(input: {
         : new Error("Failed to generate story JSON");
     }
 
-    // Ensure every chapterNumber is 1..5, clueHighlight exists inside storyText,
-    // and every chapter ends with a warm, natural call-to-action mentioning the target.
+    // Ensure every chapterNumber is 1..5, strip any parenthetical object spoilers
+    // from storyText/clueHighlight, ensure clueHighlight exists inside storyText,
+    // and ensure every chapter ends with a warm call-to-action mentioning the target.
     const normalizedChapters = parsed.chapters.slice(0, 5).map((ch, idx) => {
-      let storyText = ch.storyText.trim();
-      let clue = ch.clueHighlight.trim();
+      let storyText = ch.storyText
+        .replace(/\s*\([^)]*\)/g, "")
+        .replace(/\s+([.,!?])/g, "$1")
+        .replace(/\s+/g, " ")
+        .trim();
+      let clue = ch.clueHighlight
+        .replace(/\s*\([^)]*\)/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
       const plainTarget = ch.targetObjectName.replace(/\s*\([^)]*\)/g, "").trim();
 
       if (!storyText.toLowerCase().includes(clue.toLowerCase())) {
