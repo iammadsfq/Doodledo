@@ -33,8 +33,9 @@ Semua *library* dan *framework* pihak ketiga berikut digunakan sesuai lisensi ma
 | --- | --- | --- |
 | Framework & UI | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Framer Motion, Lucide React | MIT / ISC |
 | AI Vision, Story & Validasi Foto | Google Gemini API (`@google/genai` — `gemini-3.5-flash-lite`) | Apache-2.0 |
-| Text-to-Speech (TTS) | Microsoft Edge Neural TTS (`msedge-tts` — `id-ID-GadisNeural`) + Piper ONNX fallback & Web Speech API | MIT |
-| Speech-to-Text (STT) | Web Speech API (`id-ID`) & Whisper ONNX (`@huggingface/transformers`, `onnxruntime-web`) | Apache-2.0 / MIT |
+| Privasi Wajah (Face Blur On-Device) | MediaPipe Tasks Vision (`@mediapipe/tasks-vision` + model lokal `blaze_face_short_range.tflite`) | Apache-2.0 |
+| Text-to-Speech (TTS) | Microsoft Edge Neural TTS (`msedge-tts` — `id-ID-GadisNeural`, warm socket) dengan fallback Web Speech API | MIT |
+| Speech-to-Text (STT) | Web Speech API (`id-ID`) dengan fallback Gemini Audio Transcription (*blind verbatim*) | Native Browser API / Apache-2.0 |
 | Audio Latar & Efek Suara | Web Audio API (`sound-engine`) dengan *auto-ducking* saat narasi | Native Browser API |
 | Database, Auth & Storage | Supabase (`@supabase/supabase-js`, `@supabase/ssr` — PostgreSQL + RLS + Private Storage) | MIT |
 | Validasi Skema | Zod | MIT |

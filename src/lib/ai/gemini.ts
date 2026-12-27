@@ -347,7 +347,7 @@ export async function generateDynamicStory(input: {
         "- Bab 4 (Klimaks): Puncak cerita yang menegangkan tapi ramah anak; target #4 adalah kunci untuk menyelesaikan masalah utama.",
         "- Bab 5 (Resolusi): Masalah selesai dengan bahagia, tokoh berterima kasih pada anak, lalu suasana penutup secara alami mengarah ke target #5 (mis. saat malam ingin istirahat nyaman → butuh benda yang empuk; saat pagi mau jalan-jalan → butuh sepatu/topi). DILARANG KERAS menempelkan benda yang tidak ada hubungannya dengan cerita!",
         "ATURAN CLUE & KALIMAT PENUTUP BAB (NATURAL, BUKAN PAKSAAN 'AYO FOTO...'):",
-        "- JANGAN menulis kalimat robotik seperti 'Ayo foto jam untuk menutup petualangan'. Utamakan koherensi cerita! Biarkan ajakan mencari benda/ciri menyatu dengan alasan di dalam cerita (contoh gaya yang baik: 'Ayo bantu [Nama] mencari lampu agar ruangan jadi terang.', 'Tolong temukan benda yang mengkilap supaya [Nama] bisa bercermin.', 'Ayo cari benda yang empuk agar [Nama] bisa istirahat nyaman.').",
+        `- WAJIB akhiri SETIAP bab (Bab 1 sampai Bab 5) dengan 1 kalimat ajakan hangat kepada anak (diawali "Ayo ..." atau "Tolong ...") yang menyebut target benda/ciri bab itu dan menyatu dengan alasan di cerita (contoh: "Ayo bantu ${name} mencari lampu agar ruangan jadi terang.", "Ayo cari benda berbentuk bulat di dekatmu.", "Tolong temukan benda yang mengkilap untuk ${name}.", "Ayo cari benda yang empuk agar ${name} bisa istirahat nyaman."). JANGAN menulis kalimat kaku seperti "Ayo foto ... untuk menutup petualangan".`,
         "- Campurkan benda spesifik (2–3 bab, 1 kata umum tanpa embel-embel ukuran/bahan/lokasi seperti `lampu`, `buku`, `sendok`, `gelas`, `topi`, `sepatu`, `tas`) DAN target deskriptif terbuka (MINIMAL 2–3 bab, seperti `benda berbentuk bulat`, `benda yang mengkilap`, `benda yang empuk`, `benda berwarna biru`, `benda berbentuk kotak`).",
         "- Untuk target deskriptif: di `storyText` dan `clueHighlight` tulis frasa alaminya tanpa tanda kurung (mis. `benda yang mengkilap`), sedangkan di `targetObjectName` sertakan contoh dalam kurung (mis. `benda yang mengkilap (cermin, sendok, botol)`).",
         "- DILARANG benda khayalan yang tidak bisa ditemukan di rumah (seperti awan ajaib, tongkat sihir, embun bintang).",
@@ -390,19 +390,41 @@ export async function generateDynamicStory(input: {
         : new Error("Failed to generate story JSON");
     }
 
-    // Ensure every chapterNumber is 1..5 and clueHighlight exists inside storyText
-    // without appending robotic "Ayo foto..." sentences that break story coherence.
+    // Ensure every chapterNumber is 1..5, clueHighlight exists inside storyText,
+    // and every chapter ends with a warm, natural call-to-action mentioning the target.
     const normalizedChapters = parsed.chapters.slice(0, 5).map((ch, idx) => {
-      const storyText = ch.storyText.trim();
+      let storyText = ch.storyText.trim();
       let clue = ch.clueHighlight.trim();
+      const plainTarget = ch.targetObjectName.replace(/\s*\([^)]*\)/g, "").trim();
 
       if (!storyText.toLowerCase().includes(clue.toLowerCase())) {
-        const plainTarget = ch.targetObjectName.replace(/\s*\([^)]*\)/g, "").trim();
-        if (storyText.toLowerCase().includes(plainTarget.toLowerCase())) {
+        if (plainTarget && storyText.toLowerCase().includes(plainTarget.toLowerCase())) {
           clue = plainTarget;
         } else {
           clue = plainTarget || clue;
         }
+      }
+
+      const sentences = storyText
+        .split(/(?<=[.!?])\s+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const lastSentence = sentences[sentences.length - 1] ?? "";
+      const hasInvitation = /\b(ayo|tolong|yuk|mari)\b/i.test(lastSentence);
+      const mentionsTarget =
+        clue.length > 0 && storyText.toLowerCase().includes(clue.toLowerCase());
+
+      if (!hasInvitation || !mentionsTarget) {
+        const targetLabel = clue || plainTarget;
+        const cta =
+          idx === 4
+            ? `Ayo cari ${targetLabel} di dekatmu agar ${name} makin senang.`
+            : idx % 2 === 0
+              ? `Ayo bantu ${name} mencari ${targetLabel} di dekatmu.`
+              : `Tolong temukan ${targetLabel} untuk ${name}.`;
+        storyText = /[.!?]$/.test(storyText)
+          ? `${storyText} ${cta}`
+          : `${storyText}. ${cta}`;
       }
 
       return {
