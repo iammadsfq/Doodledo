@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { decodeBlobTo16kMono, blobToBase64 } from "@/lib/speech/audio-recorder";
+import { evaluateReading } from "@/lib/speech/evaluator";
 import { soundEngine } from "@/lib/audio/sound-engine";
 
 interface SpeechRecognitionEventLike {
@@ -18,6 +19,7 @@ interface SpeechRecognitionLike {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
+  onstart?: (() => void) | null;
   onresult: ((e: SpeechRecognitionEventLike) => void) | null;
   onerror: ((e: { error: string }) => void) | null;
   onend: (() => void) | null;
@@ -28,6 +30,13 @@ interface SpeechRecognitionLike {
 
 type SpeechCtor = new () => SpeechRecognitionLike;
 
+/**
+ * Remember across clicks in this tab if browser Web Speech API is unavailable
+ * (e.g., Brave blocks Google Speech servers, or Chromium Linux lacks keys),
+ * preventing repeated Red -> Orange -> Red UI blips on every tap.
+ */
+let webSpeechUnavailable = false;
+
 function getSpeechCtor(): SpeechCtor | null {
   if (typeof window === "undefined") return null;
   const w = window as unknown as {
@@ -35,6 +44,19 @@ function getSpeechCtor(): SpeechCtor | null {
     webkitSpeechRecognition?: SpeechCtor;
   };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+}
+
+async function isBraveBrowser(): Promise<boolean> {
+  if (typeof navigator === "undefined") return false;
+  const nav = navigator as Navigator & {
+    brave?: { isBrave?: () => Promise<boolean> };
+  };
+  if (!nav.brave?.isBrave) return false;
+  try {
+    return await nav.brave.isBrave();
+  } catch {
+    return false;
+  }
 }
 
 function getSupportedRecorderMime(): string | undefined {
@@ -102,11 +124,15 @@ function extractSessionTranscript(
 async function requestGeminiTranscription(
   blob: Blob,
   context: { expectedText?: string; characterName?: string },
+  externalSignal?: AbortSignal,
 ): Promise<string> {
   const controller = new AbortController();
+  const onParentAbort = () => controller.abort();
+  externalSignal?.addEventListener("abort", onParentAbort, { once: true });
   const timeoutId = window.setTimeout(() => controller.abort(), 7000);
   try {
     const audioBase64 = await blobToBase64(blob);
+    if (controller.signal.aborted) return "";
     const res = await fetch("/api/ai/transcribe-audio", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -125,6 +151,7 @@ async function requestGeminiTranscription(
     return "";
   } finally {
     window.clearTimeout(timeoutId);
+    externalSignal?.removeEventListener("abort", onParentAbort);
   }
 }
 
@@ -134,6 +161,8 @@ export function useSpeechRecognition(options?: {
   continuous?: boolean;
   /** Optional auto-stop silence timeout in ms (default: 0 = manual Stop button only). */
   silenceTimeoutMs?: number;
+  /** Enable rolling incremental transcription during fallback recording (Brave/Firefox). */
+  liveFallback?: boolean;
   /** Target story/word text for fallback Gemini transcription disambiguation. */
   expectedText?: string;
   /** Custom character name for fallback Gemini transcription disambiguation. */
@@ -141,7 +170,9 @@ export function useSpeechRecognition(options?: {
 }) {
   const keepOpen = options?.continuous ?? true;
   const silenceTimeoutMs = options?.silenceTimeoutMs ?? 0;
+  const liveFallback = options?.liveFallback ?? false;
 
+  const [isStarting, setIsStarting] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [transcript, setTranscript] = useState("");
@@ -156,7 +187,7 @@ export function useSpeechRecognition(options?: {
     characterNameRef.current = options?.characterName;
   }, [options?.onFinalTranscript, options?.expectedText, options?.characterName]);
 
-  const micBusy = isListening || isProcessing;
+  const micBusy = isStarting || isListening || isProcessing;
   useEffect(() => {
     if (!micBusy) return;
     soundEngine.setMicActive(true);
@@ -170,6 +201,18 @@ export function useSpeechRecognition(options?: {
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
 
+  // Live fallback voice-activity & incremental transcription refs
+  const meterCtxRef = useRef<AudioContext | null>(null);
+  const meterTimerRef = useRef<number | null>(null);
+  const liveTimerRef = useRef<number | null>(null);
+  const liveAbortRef = useRef<AbortController | null>(null);
+  const liveInFlightRef = useRef(false);
+  const hasNewVoiceRef = useRef(false);
+  const lastLiveChunksRef = useRef(0);
+
+  const isStartingRef = useRef(false);
+  const isListeningRef = useRef(false);
+  const isProcessingRef = useRef(false);
   const committedPrefixRef = useRef("");
   const currentSegmentRef = useRef("");
   const latestTextRef = useRef("");
@@ -178,6 +221,22 @@ export function useSpeechRecognition(options?: {
   const switchingToFallbackRef = useRef(false);
   const silenceTimerRef = useRef<number | null>(null);
   const restartTimerRef = useRef<number | null>(null);
+  const webStartGuardRef = useRef<number | null>(null);
+
+  const setStartingState = useCallback((v: boolean) => {
+    isStartingRef.current = v;
+    setIsStarting(v);
+  }, []);
+
+  const setListeningState = useCallback((v: boolean) => {
+    isListeningRef.current = v;
+    setIsListening(v);
+  }, []);
+
+  const setProcessingState = useCallback((v: boolean) => {
+    isProcessingRef.current = v;
+    setIsProcessing(v);
+  }, []);
 
   const clearTimers = useCallback(() => {
     if (silenceTimerRef.current !== null) {
@@ -188,18 +247,44 @@ export function useSpeechRecognition(options?: {
       window.clearTimeout(restartTimerRef.current);
       restartTimerRef.current = null;
     }
+    if (webStartGuardRef.current !== null) {
+      window.clearTimeout(webStartGuardRef.current);
+      webStartGuardRef.current = null;
+    }
+  }, []);
+
+  const stopLivePolling = useCallback(() => {
+    if (liveTimerRef.current !== null) {
+      window.clearInterval(liveTimerRef.current);
+      liveTimerRef.current = null;
+    }
+    if (meterTimerRef.current !== null) {
+      window.clearInterval(meterTimerRef.current);
+      meterTimerRef.current = null;
+    }
+    if (liveAbortRef.current) {
+      liveAbortRef.current.abort();
+      liveAbortRef.current = null;
+    }
+    liveInFlightRef.current = false;
+    if (meterCtxRef.current) {
+      void meterCtxRef.current.close().catch(() => {});
+      meterCtxRef.current = null;
+    }
   }, []);
 
   const cleanupStream = useCallback(() => {
+    stopLivePolling();
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
-  }, []);
+  }, [stopLivePolling]);
 
   const finalizeWebSpeech = useCallback(() => {
     if (finalizedRef.current) return;
     finalizedRef.current = true;
     clearTimers();
-    setIsListening(false);
+    setStartingState(false);
+    setListeningState(false);
 
     const finalText = latestTextRef.current.trim();
     if (finalText) {
@@ -209,11 +294,12 @@ export function useSpeechRecognition(options?: {
         "Suara belum terdengar. Coba tekan Baca Nyaring dan bacakan dengan jelas ya.",
       );
     }
-  }, [clearTimers]);
+  }, [clearTimers, setListeningState, setStartingState]);
 
   const stop = useCallback(() => {
     manualStopRef.current = true;
     clearTimers();
+    stopLivePolling();
 
     if (recognitionRef.current) {
       const rec = recognitionRef.current;
@@ -235,13 +321,66 @@ export function useSpeechRecognition(options?: {
       mediaRecorderRef.current &&
       mediaRecorderRef.current.state !== "inactive"
     ) {
-      mediaRecorderRef.current.stop();
-      setIsListening(false);
+      const rec = mediaRecorderRef.current;
+      const liveSnapshot = latestTextRef.current.trim();
+      const liveAlreadyComplete =
+        Boolean(liveSnapshot) &&
+        Boolean(expectedTextRef.current) &&
+        evaluateReading(
+          expectedTextRef.current!,
+          liveSnapshot,
+          undefined,
+          { characterName: characterNameRef.current },
+        ).missedWords.length === 0;
+      const canReuseLive =
+        liveFallback &&
+        Boolean(liveSnapshot) &&
+        (!hasNewVoiceRef.current || liveAlreadyComplete);
+
+      if (canReuseLive) {
+        // 0ms fast path: all words already matched or no new voice since last live pass
+        rec.onstop = null;
+        mediaRecorderRef.current = null;
+        try {
+          rec.stop();
+        } catch {
+          // ignore
+        }
+        cleanupStream();
+        setStartingState(false);
+        setListeningState(false);
+        setProcessingState(false);
+        setTranscript(liveSnapshot);
+        onFinalRef.current?.(liveSnapshot);
+        return;
+      }
+
+      // Transition directly from Listening -> Processing in the same tick
+      // so the button never blips back to "Baca Nyaring" while onstop fires.
+      setStartingState(false);
+      setListeningState(false);
+      setProcessingState(true);
+      try {
+        rec.stop();
+      } catch {
+        cleanupStream();
+        mediaRecorderRef.current = null;
+        setProcessingState(false);
+      }
       return;
     }
 
     finalizeWebSpeech();
-  }, [clearTimers, finalizeWebSpeech]);
+  }, [
+    cleanupStream,
+    clearTimers,
+    finalizeWebSpeech,
+    liveFallback,
+    setListeningState,
+    setProcessingState,
+    setStartingState,
+    stopLivePolling,
+  ]);
 
   const resetSilenceTimer = useCallback(() => {
     if (silenceTimerRef.current !== null) {
@@ -283,11 +422,14 @@ export function useSpeechRecognition(options?: {
   }, [cleanupStream, clearTimers]);
 
   /**
-   * Single-mic Gemini Audio fallback (used only on browsers without Web Speech
-   * API, such as Firefox, or if Web Speech throws a network/capture error).
+   * Single-mic Gemini Audio fallback (Brave, Firefox, or when Web Speech
+   * throws network/service-not-allowed). Supports rolling incremental live
+   * transcription (Option A) so words light up progressively while reading.
    */
   const startRecorderFallback = useCallback(async () => {
     if (typeof window !== "undefined" && !window.isSecureContext) {
+      setStartingState(false);
+      setListeningState(false);
       setError("Mic butuh HTTPS atau localhost.");
       return;
     }
@@ -296,12 +438,20 @@ export function useSpeechRecognition(options?: {
       !navigator.mediaDevices?.getUserMedia ||
       typeof MediaRecorder === "undefined"
     ) {
+      setStartingState(false);
+      setListeningState(false);
       setError("Browser tidak mendukung rekaman audio.");
       return;
     }
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (manualStopRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        setStartingState(false);
+        setListeningState(false);
+        return;
+      }
       streamRef.current = stream;
 
       const mimeType = getSupportedRecorderMime();
@@ -310,44 +460,162 @@ export function useSpeechRecognition(options?: {
         : new MediaRecorder(stream);
 
       chunksRef.current = [];
+      hasNewVoiceRef.current = false;
+      lastLiveChunksRef.current = 0;
+
       recorder.ondataavailable = (e) => {
         if (e.data.size > 0) chunksRef.current.push(e.data);
       };
 
+      // Lightweight local voice-activity detector so rolling live passes
+      // only hit Gemini when the child is actually speaking.
+      if (liveFallback && typeof window !== "undefined") {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext })
+            .webkitAudioContext;
+        if (AudioCtx) {
+          try {
+            const ctx = new AudioCtx();
+            const source = ctx.createMediaStreamSource(stream);
+            const analyser = ctx.createAnalyser();
+            analyser.fftSize = 512;
+            source.connect(analyser);
+            meterCtxRef.current = ctx;
+
+            const samples = new Float32Array(analyser.fftSize);
+            meterTimerRef.current = window.setInterval(() => {
+              analyser.getFloatTimeDomainData(samples);
+              let peak = 0;
+              for (let i = 0; i < samples.length; i++) {
+                const abs = Math.abs(samples[i]);
+                if (abs > peak) peak = abs;
+              }
+              if (peak >= 0.018) {
+                hasNewVoiceRef.current = true;
+              }
+            }, 120);
+          } catch {
+            // If AudioContext fails, fall back to chunk-based live polling
+            hasNewVoiceRef.current = true;
+          }
+        } else {
+          hasNewVoiceRef.current = true;
+        }
+
+        liveTimerRef.current = window.setInterval(() => {
+          if (
+            manualStopRef.current ||
+            liveInFlightRef.current ||
+            recorder.state !== "recording"
+          ) {
+            return;
+          }
+          const chunkCount = chunksRef.current.length;
+          if (chunkCount <= lastLiveChunksRef.current) return;
+          if (!hasNewVoiceRef.current) return;
+
+          const snapshotBlob = new Blob(chunksRef.current, {
+            type: recorder.mimeType || "audio/webm",
+          });
+          if (snapshotBlob.size < 400) return;
+
+          liveInFlightRef.current = true;
+          hasNewVoiceRef.current = false;
+          lastLiveChunksRef.current = chunkCount;
+
+          const abort = new AbortController();
+          liveAbortRef.current = abort;
+
+          void requestGeminiTranscription(
+            snapshotBlob,
+            {
+              expectedText: expectedTextRef.current,
+              characterName: characterNameRef.current,
+            },
+            abort.signal,
+          )
+            .then((liveText) => {
+              if (abort.signal.aborted || manualStopRef.current) return;
+              if (liveText) {
+                latestTextRef.current = liveText;
+                setTranscript(liveText);
+              }
+            })
+            .finally(() => {
+              liveInFlightRef.current = false;
+              if (liveAbortRef.current === abort) liveAbortRef.current = null;
+            });
+        }, 1600);
+      }
+
       recorder.onstop = async () => {
+        const hadNewVoice = hasNewVoiceRef.current;
+        const liveSnapshot = latestTextRef.current.trim();
+        const liveAlreadyComplete =
+          Boolean(liveSnapshot) &&
+          Boolean(expectedTextRef.current) &&
+          evaluateReading(
+            expectedTextRef.current!,
+            liveSnapshot,
+            undefined,
+            { characterName: characterNameRef.current },
+          ).missedWords.length === 0;
+        // Note: recorder.stop() always flushes one final trailing chunk even during
+        // silence, so check voice activity or 100% completion instead of chunk count.
+        const canReuseLive =
+          liveFallback &&
+          Boolean(liveSnapshot) &&
+          (!hadNewVoice || liveAlreadyComplete);
+
         cleanupStream();
         mediaRecorderRef.current = null;
-        setIsListening(false);
+        setStartingState(false);
+        setListeningState(false);
+
+        if (canReuseLive) {
+          setTranscript(liveSnapshot);
+          onFinalRef.current?.(liveSnapshot);
+          setProcessingState(false);
+          return;
+        }
 
         const blob = new Blob(chunksRef.current, {
           type: recorder.mimeType || "audio/webm",
         });
         if (blob.size < 200) {
+          setProcessingState(false);
           setError("Suara terlalu singkat. Coba lagi.");
           return;
         }
 
-        setIsProcessing(true);
+        setProcessingState(true);
         setError(null);
         try {
           const pcm16k = await decodeBlobTo16kMono(blob);
           if (!isPcmAudible(pcm16k)) {
+            if (liveSnapshot) {
+              onFinalRef.current?.(liveSnapshot);
+              return;
+            }
             setError(
               "Suara belum terdengar. Coba tekan Baca Nyaring dan bacakan dengan jelas ya.",
             );
             return;
           }
 
-          const text = await requestGeminiTranscription(blob, {
-            expectedText: expectedTextRef.current,
-            characterName: characterNameRef.current,
-          });
+          const text =
+            (await requestGeminiTranscription(blob, {
+              expectedText: expectedTextRef.current,
+              characterName: characterNameRef.current,
+            })) || liveSnapshot;
 
           if (!text) {
             setError("Suara tidak terdeteksi. Coba lebih jelas.");
             return;
           }
 
+          latestTextRef.current = text;
           setTranscript(text);
           onFinalRef.current?.(text);
         } catch (err) {
@@ -355,18 +623,27 @@ export function useSpeechRecognition(options?: {
             err instanceof Error ? err.message : "Gagal memproses suara.",
           );
         } finally {
-          setIsProcessing(false);
+          setProcessingState(false);
         }
       };
 
       mediaRecorderRef.current = recorder;
-      recorder.start();
-      setIsListening(true);
+      recorder.start(liveFallback ? 1000 : undefined);
+      setStartingState(false);
+      setListeningState(true);
     } catch {
       cleanupStream();
+      setStartingState(false);
+      setListeningState(false);
       setError("Izin mikrofon ditolak.");
     }
-  }, [cleanupStream]);
+  }, [
+    cleanupStream,
+    liveFallback,
+    setListeningState,
+    setProcessingState,
+    setStartingState,
+  ]);
 
   const startWebSpeechSession = useCallback(
     (Ctor: SpeechCtor) => {
@@ -376,7 +653,25 @@ export function useSpeechRecognition(options?: {
         rec.continuous = keepOpen;
         rec.interimResults = true;
 
+        const markStarted = () => {
+          if (recognitionRef.current !== rec || switchingToFallbackRef.current) {
+            return;
+          }
+          if (webStartGuardRef.current !== null) {
+            window.clearTimeout(webStartGuardRef.current);
+            webStartGuardRef.current = null;
+          }
+          setStartingState(false);
+          setListeningState(true);
+          resetSilenceTimer();
+        };
+
+        rec.onstart = () => {
+          markStarted();
+        };
+
         rec.onresult = (event) => {
+          markStarted();
           const seg = extractSessionTranscript(event.results);
           currentSegmentRef.current = seg;
           const combined = [
@@ -399,8 +694,10 @@ export function useSpeechRecognition(options?: {
             manualStopRef.current = true;
             finalizedRef.current = true;
             recognitionRef.current = null;
+            clearTimers();
+            setStartingState(false);
+            setListeningState(false);
             setError("Izin mikrofon ditolak.");
-            setIsListening(false);
             return;
           }
           if (
@@ -409,10 +706,13 @@ export function useSpeechRecognition(options?: {
             code === "language-not-supported" ||
             code === "audio-capture"
           ) {
+            if (code !== "audio-capture") {
+              webSpeechUnavailable = true;
+            }
             switchingToFallbackRef.current = true;
             recognitionRef.current = null;
             clearTimers();
-            setIsListening(false);
+            // Do NOT flip isListening back to false mid-transition (avoids Red->Orange->Red blip).
             void startRecorderFallback();
             return;
           }
@@ -422,8 +722,10 @@ export function useSpeechRecognition(options?: {
           manualStopRef.current = true;
           finalizedRef.current = true;
           recognitionRef.current = null;
+          clearTimers();
+          setStartingState(false);
+          setListeningState(false);
           setError(`Mic error: ${code}`);
-          setIsListening(false);
         };
 
         rec.onend = () => {
@@ -463,8 +765,11 @@ export function useSpeechRecognition(options?: {
 
         recognitionRef.current = rec;
         rec.start();
-        setIsListening(true);
-        resetSilenceTimer();
+        // Guard for browsers/test mocks that emit onresult without onstart
+        webStartGuardRef.current = window.setTimeout(() => {
+          webStartGuardRef.current = null;
+          markStarted();
+        }, 40);
       };
 
       launchSession();
@@ -474,12 +779,19 @@ export function useSpeechRecognition(options?: {
       finalizeWebSpeech,
       keepOpen,
       resetSilenceTimer,
+      setListeningState,
+      setStartingState,
       startRecorderFallback,
     ],
   );
 
   const start = useCallback(async () => {
+    if (isStartingRef.current || isListeningRef.current || isProcessingRef.current) {
+      return;
+    }
+
     clearTimers();
+    stopLivePolling();
     setError(null);
     setTranscript("");
     committedPrefixRef.current = "";
@@ -494,7 +806,18 @@ export function useSpeechRecognition(options?: {
       return;
     }
 
-    const Ctor = getSpeechCtor();
+    setStartingState(true);
+
+    if (!webSpeechUnavailable && (await isBraveBrowser())) {
+      webSpeechUnavailable = true;
+    }
+
+    if (manualStopRef.current) {
+      setStartingState(false);
+      return;
+    }
+
+    const Ctor = webSpeechUnavailable ? null : getSpeechCtor();
     if (Ctor) {
       try {
         startWebSpeechSession(Ctor);
@@ -505,9 +828,16 @@ export function useSpeechRecognition(options?: {
     }
 
     await startRecorderFallback();
-  }, [clearTimers, startRecorderFallback, startWebSpeechSession]);
+  }, [
+    clearTimers,
+    setStartingState,
+    startRecorderFallback,
+    startWebSpeechSession,
+    stopLivePolling,
+  ]);
 
   return {
+    isStarting,
     isListening,
     isProcessing,
     transcript,

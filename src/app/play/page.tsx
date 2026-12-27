@@ -6,6 +6,10 @@ import { useCallback, useEffect, useState } from "react";
 import { Check, ChevronLeft, ChevronRight, LogOut, User } from "lucide-react";
 import { ParentalGateModal } from "@/components/shared/ParentalGateModal";
 import { SoundToggleButton } from "@/components/play/PlaySoundController";
+import {
+  clearStoryCache,
+  prefetchStoryIntoCache,
+} from "@/lib/data/story-cache";
 import type { ChildProfile, Story } from "@/types/doodledo";
 
 export default function PlayHomePage() {
@@ -34,6 +38,9 @@ export default function PlayHomePage() {
         setChild(data.child);
         setStories(data.stories);
         setUnmasteredCount(data.unmasteredWordCount);
+        if (data.stories[0]) {
+          void prefetchStoryIntoCache(data.stories[0].id);
+        }
       } else {
         setChild(null);
       }
@@ -112,6 +119,7 @@ export default function PlayHomePage() {
     setLoggingOutChild(true);
     try {
       await fetch("/api/child/session", { method: "DELETE" });
+      clearStoryCache();
       setChild(null);
       setStories([]);
       setUnmasteredCount(0);
@@ -131,6 +139,7 @@ export default function PlayHomePage() {
         fetch("/api/child/session", { method: "DELETE" }).catch(() => {}),
         fetch("/api/parent/auth", { method: "DELETE" }).catch(() => {}),
       ]);
+      clearStoryCache();
       setChild(null);
       setStories([]);
       setUnmasteredCount(0);

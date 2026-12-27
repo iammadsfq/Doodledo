@@ -11,6 +11,11 @@ import {
 } from "@/lib/media/face-blur";
 import { useImagePaste } from "@/lib/media/useImagePaste";
 import {
+  setCachedStory,
+  updateCachedStoryChapter,
+  useCachedStory,
+} from "@/lib/data/story-cache";
+import {
   prefetchIndonesian,
   speakIndonesian,
   stopSpeaking,
@@ -22,6 +27,12 @@ import type {
   StoryChapter,
 } from "@/types/doodledo";
 
+function getMissionClue(chapter: StoryChapter): string {
+  const clue = chapter.clueHighlight?.trim();
+  const base = clue || chapter.targetObjectName;
+  return base.replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s+/g, " ").trim();
+}
+
 export default function TreasureHuntPage({
   params,
 }: {
@@ -31,8 +42,9 @@ export default function TreasureHuntPage({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [story, setStory] = useState<Story | null>(null);
-  const [chapter, setChapter] = useState<StoryChapter | null>(null);
+  const story = useCachedStory(storyId);
+  const chapter =
+    story?.chapters?.find((c) => c.id === Number(chapterId)) ?? null;
   const [cameraError, setCameraError] = useState<string | null>(null);
 
   const [capturedPhoto, setCapturedPhoto] = useState<string | null>(null);
@@ -54,17 +66,25 @@ export default function TreasureHuntPage({
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
     fetch(`/api/child/stories/${storyId}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { story: Story } | null) => {
-        if (!data?.story) return;
-        setStory(data.story);
-        const found = data.story.chapters?.find(
-          (c) => c.id === Number(chapterId)
-        );
-        if (found) setChapter(found);
+        if (cancelled || !data?.story) return;
+        setCachedStory(data.story);
       });
-  }, [storyId, chapterId]);
+    return () => {
+      cancelled = true;
+    };
+  }, [storyId]);
+
+  useEffect(() => {
+    if (!story || !chapter) return;
+    const clue = getMissionClue(chapter);
+    void prefetchIndonesian(
+      `Ayo bantu ${story.characterName} mencari ${clue}!`,
+    );
+  }, [story, chapter]);
 
   const readyForCamera = Boolean(story && chapter) && !validating && !result;
 
@@ -133,8 +153,16 @@ export default function TreasureHuntPage({
         if (res.ok) {
           const data = (await res.json()) as {
             validation: HuntValidationResult;
+            chapter?: StoryChapter;
             storyCompleted: boolean;
           };
+
+          if (data.chapter) {
+            updateCachedStoryChapter(story.id, data.chapter, {
+              activateNextChapter: data.validation.matched,
+              storyCompleted: data.storyCompleted,
+            });
+          }
 
           // Warm TTS audio briefly before revealing the result card so voice & text appear together
           if (data.validation.feedback) {
@@ -198,6 +226,8 @@ export default function TreasureHuntPage({
       </div>
     );
   }
+
+  const missionClue = getMissionClue(chapter);
 
   // 6b. Memeriksa foto
   if (validating) {
@@ -338,8 +368,8 @@ export default function TreasureHuntPage({
     const hints = chapter.hints?.length
       ? chapter.hints
       : [
-          `Cari benda bernama ${chapter.targetObjectName} di sekitarmu.`,
-          `Coba lihat lebih dekat dan foto ${chapter.targetObjectName} dengan jelas.`,
+          `Cari ${missionClue} di sekitarmu.`,
+          `Coba lihat lebih dekat dan foto ${missionClue} dengan jelas.`,
         ];
     const currentHintText = hints[Math.min(hintLevel - 1, hints.length - 1)];
     const hasNextHint = hintLevel < hints.length;
@@ -474,7 +504,7 @@ export default function TreasureHuntPage({
             type="button"
             onClick={() =>
               speakIndonesian(
-                `Ayo bantu ${story.characterName} mencari ${chapter.targetObjectName}!`
+                `Ayo bantu ${story.characterName} mencari ${missionClue}!`
               )
             }
             className="relative flex w-full items-center gap-3 rounded-[16px] border-4 border-[#3a2316] bg-[#fff7e3] px-3.5 py-3.5 text-left shadow-[0_5px_0_#3a2316]"
@@ -492,7 +522,7 @@ export default function TreasureHuntPage({
             <p className="font-kid text-[21px] leading-[1.35] text-[#3a2316]">
               Ayo bantu {story.characterName} mencari{" "}
               <span className="rounded-[7px] bg-[#ffc83d] px-1.5 font-bold">
-                {chapter.targetObjectName}
+                {missionClue}
               </span>{" "}
               di sekitarmu!
             </p>

@@ -8,7 +8,7 @@ let speakGeneration = 0;
 
 const audioUrlCache = new Map<string, string>();
 const inFlightEdge = new Map<string, Promise<string>>();
-const MAX_CACHE_ENTRIES = 120;
+const MAX_CACHE_ENTRIES = 240;
 
 async function synthesizeViaEdgeTts(
   text: string,
@@ -152,18 +152,63 @@ export function stopSpeaking() {
 
 export async function prefetchIndonesian(
   text: string,
-  options?: { rate?: number },
+  options?: { rate?: number; signal?: AbortSignal },
 ): Promise<void> {
   if (typeof window === "undefined") return;
   const cleaned = text.trim();
-  if (!cleaned) return;
+  if (!cleaned || options?.signal?.aborted) return;
   const rate = options?.rate ?? 0.95;
   const rateBucket = Math.round(rate * 20) / 20;
   try {
-    await fetchEdgeAudioUrl(cleaned, rateBucket);
+    await fetchEdgeAudioUrl(cleaned, rateBucket, options?.signal);
   } catch {
     // Silent background warm-up; speakIndonesian handles fallback if needed.
   }
+}
+
+/**
+ * Warms TTS audio for a list of unique words in small concurrent batches so
+ * tapping any word on the story or practice screen plays near-instantly.
+ */
+export async function prefetchIndonesianWords(
+  words: string[],
+  options?: { rate?: number; concurrency?: number; signal?: AbortSignal },
+): Promise<void> {
+  if (typeof window === "undefined") return;
+  const rate = options?.rate ?? 0.78;
+  const rateBucket = Math.round(rate * 20) / 20;
+  const concurrency = Math.max(1, Math.min(options?.concurrency ?? 3, 4));
+  const signal = options?.signal;
+
+  const queue: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of words) {
+    const cleaned = raw.trim();
+    if (!cleaned) continue;
+    const lower = cleaned.toLowerCase();
+    const cacheKey = `${rateBucket.toFixed(2)}::${lower}`;
+    if (seen.has(lower) || audioUrlCache.has(cacheKey)) continue;
+    seen.add(lower);
+    queue.push(cleaned);
+  }
+  if (!queue.length) return;
+
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < queue.length && !signal?.aborted) {
+      const nextWord = queue[cursor++];
+      if (!nextWord) break;
+      try {
+        await fetchEdgeAudioUrl(nextWord, rateBucket, signal);
+      } catch {
+        // Ignore individual prefetch failures or aborts
+      }
+    }
+  };
+
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, queue.length) }, () => worker()),
+  );
 }
 
 export async function speakIndonesian(

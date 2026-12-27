@@ -894,51 +894,65 @@ export async function createStoryWithChapters(input: {
 export async function getStoryWithChapters(
   storyId: number,
   owner: { parentId?: string; childId?: number },
+  options?: { includeFindingMedia?: boolean },
 ): Promise<Story | null> {
+  const includeFindingMedia = options?.includeFindingMedia ?? true;
+
   if (isSupabaseAdminConfigured()) {
     const admin = createSupabaseAdminClient()!;
     let query = admin.from("stories").select("*").eq("id", storyId);
     if (owner.parentId) query = query.eq("parent_id", owner.parentId);
     if (owner.childId) query = query.eq("child_id", owner.childId);
-    const { data: s } = await query.maybeSingle();
+
+    // Fetch story metadata and chapters in parallel to halve Supabase latency
+    const [{ data: s }, { data: chapterRows }] = await Promise.all([
+      query.maybeSingle(),
+      admin
+        .from("story_chapters")
+        .select("*")
+        .eq("story_id", storyId)
+        .order("chapter_number", { ascending: true }),
+    ]);
     if (!s) return null;
 
-    const { data: chapterRows } = await admin
-      .from("story_chapters")
-      .select("*")
-      .eq("story_id", storyId)
-      .order("chapter_number", { ascending: true });
-
-    const chapters: StoryChapter[] = await Promise.all(
-      (chapterRows ?? []).map(async (c) => {
-        const failedCount = Math.max(
-          0,
-          (c.hunt_attempts ?? 0) - (c.hunt_passed ? 1 : 0),
-        );
-        return {
-          id: c.id,
-          parentId: c.parent_id,
-          storyId: c.story_id,
-          chapterNumber: c.chapter_number,
-          storyText: c.story_text,
-          clueHighlight: c.clue_highlight,
-          targetObjectName: c.target_object_name,
-          hints: (c.hints as string[]) ?? [],
-          status: c.status,
-          readAccuracy: c.read_accuracy !== null ? Number(c.read_accuracy) : null,
-          readWordResults: (c.read_word_results as WordEvalResult[]) ?? [],
-          readAttempts: c.read_attempts,
-          huntAttempts: c.hunt_attempts,
-          huntPassed: c.hunt_passed,
-          findingImageUrl: await resolveMediaUrl(c.finding_image_path),
-          failedFindingImageUrls:
-            failedCount > 0
-              ? await listFailedFindingUrls(c.parent_id, s.child_id, c.id)
-              : [],
-          completedAt: c.completed_at,
-        };
-      }),
-    );
+    const [characterImageUrl, chapters] = await Promise.all([
+      resolveMediaUrl(s.character_image_path),
+      Promise.all(
+        (chapterRows ?? []).map(async (c): Promise<StoryChapter> => {
+          const failedCount = Math.max(
+            0,
+            (c.hunt_attempts ?? 0) - (c.hunt_passed ? 1 : 0),
+          );
+          const [findingImageUrl, failedFindingImageUrls] = includeFindingMedia
+            ? await Promise.all([
+                resolveMediaUrl(c.finding_image_path),
+                failedCount > 0
+                  ? listFailedFindingUrls(c.parent_id, s.child_id, c.id)
+                  : Promise.resolve([] as string[]),
+              ])
+            : [null, [] as string[]];
+          return {
+            id: c.id,
+            parentId: c.parent_id,
+            storyId: c.story_id,
+            chapterNumber: c.chapter_number,
+            storyText: c.story_text,
+            clueHighlight: c.clue_highlight,
+            targetObjectName: c.target_object_name,
+            hints: (c.hints as string[]) ?? [],
+            status: c.status,
+            readAccuracy: c.read_accuracy !== null ? Number(c.read_accuracy) : null,
+            readWordResults: (c.read_word_results as WordEvalResult[]) ?? [],
+            readAttempts: c.read_attempts,
+            huntAttempts: c.hunt_attempts,
+            huntPassed: c.hunt_passed,
+            findingImageUrl,
+            failedFindingImageUrls,
+            completedAt: c.completed_at,
+          };
+        }),
+      ),
+    ]);
 
     return {
       id: s.id,
@@ -949,9 +963,7 @@ export async function getStoryWithChapters(
       characterType: s.character_type,
       motionArchetype: s.motion_archetype,
       dominantColors: (s.dominant_colors as string[]) ?? [],
-      characterImageUrl:
-        (await resolveMediaUrl(s.character_image_path)) ??
-        "/demo/dragon-doodle.svg",
+      characterImageUrl: characterImageUrl ?? "/demo/dragon-doodle.svg",
       status: s.status,
       totalChapters: s.total_chapters,
       completedChapters: s.completed_chapters,
@@ -1121,35 +1133,60 @@ export async function recordChapterReading(input: {
 
     if (error || !updated) throw new Error(error?.message ?? "Update failed");
 
-    for (const item of input.missedWords) {
-      const { data: existing } = await admin
+    if (input.missedWords.length > 0) {
+      const uniqueMissed = new Map<string, string>();
+      for (const item of input.missedWords) {
+        if (item.normalized && !uniqueMissed.has(item.normalized)) {
+          uniqueMissed.set(item.normalized, item.word);
+        }
+      }
+      const normalizedList = Array.from(uniqueMissed.keys());
+      const { data: existingRows } = await admin
         .from("practice_words")
-        .select("id, miss_count")
+        .select("id, normalized_word, miss_count")
         .eq("child_id", input.childId)
-        .eq("normalized_word", item.normalized)
-        .maybeSingle();
+        .in("normalized_word", normalizedList);
 
-      if (existing) {
-        await admin
-          .from("practice_words")
-          .update({
-            miss_count: existing.miss_count + 1,
+      const existingMap = new Map(
+        (existingRows ?? []).map((r) => [r.normalized_word as string, r]),
+      );
+
+      const toInsert: Array<Record<string, unknown>> = [];
+      const updateOps: Array<PromiseLike<unknown>> = [];
+
+      for (const [normalized, word] of uniqueMissed.entries()) {
+        const existing = existingMap.get(normalized);
+        if (existing) {
+          updateOps.push(
+            admin
+              .from("practice_words")
+              .update({
+                miss_count: (existing.miss_count as number) + 1,
+                mastered: false,
+                last_practiced_at: now,
+              })
+              .eq("id", existing.id),
+          );
+        } else {
+          toInsert.push({
+            parent_id: input.parentId,
+            child_id: input.childId,
+            story_id: chapter.story_id,
+            chapter_id: chapter.id,
+            word,
+            normalized_word: normalized,
+            miss_count: 1,
             mastered: false,
             last_practiced_at: now,
-          })
-          .eq("id", existing.id);
-      } else {
-        await admin.from("practice_words").insert({
-          parent_id: input.parentId,
-          child_id: input.childId,
-          story_id: chapter.story_id,
-          chapter_id: chapter.id,
-          word: item.word,
-          normalized_word: item.normalized,
-          miss_count: 1,
-          mastered: false,
-          last_practiced_at: now,
-        });
+          });
+        }
+      }
+
+      if (toInsert.length > 0) {
+        updateOps.push(admin.from("practice_words").insert(toInsert));
+      }
+      if (updateOps.length > 0) {
+        await Promise.all(updateOps);
       }
     }
 
@@ -1184,7 +1221,7 @@ export async function recordChapterReading(input: {
       readAttempts: updated.read_attempts,
       huntAttempts: updated.hunt_attempts,
       huntPassed: updated.hunt_passed,
-      findingImageUrl: await resolveMediaUrl(updated.finding_image_path),
+      findingImageUrl: null,
       completedAt: updated.completed_at,
     };
   }

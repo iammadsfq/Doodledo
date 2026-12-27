@@ -17,7 +17,11 @@ export async function GET(
     return NextResponse.json({ error: "Invalid story id" }, { status: 400 });
   }
 
-  const story = await getStoryWithChapters(id, { childId: child.id });
+  const story = await getStoryWithChapters(
+    id,
+    { childId: child.id },
+    { includeFindingMedia: false },
+  );
   if (!story) {
     return NextResponse.json({ error: "Story not found" }, { status: 404 });
   }

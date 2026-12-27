@@ -10,8 +10,9 @@ import { useSpeechRecognition } from "@/components/play/useSpeechRecognition";
 import { openBackCameraStream } from "@/lib/media/camera";
 import { removePaperBackgroundAndCrop } from "@/lib/media/image-processor";
 import { useImagePaste } from "@/lib/media/useImagePaste";
+import { setCachedStory } from "@/lib/data/story-cache";
 import { soundEngine } from "@/lib/audio/sound-engine";
-import type { CharacterAnalysis, MotionArchetype } from "@/types/doodledo";
+import type { CharacterAnalysis, MotionArchetype, Story } from "@/types/doodledo";
 
 type ScanStep = "camera" | "draw" | "analyzing" | "preview" | "generating";
 
@@ -187,7 +188,8 @@ export default function ScanCharacterPage() {
         }),
       });
       if (!res.ok) throw new Error("Gagal membuat cerita");
-      const data = (await res.json()) as { story: { id: number } };
+      const data = (await res.json()) as { story: Story };
+      setCachedStory(data.story);
       router.push(`/play/ar/${data.story.id}`);
     } catch {
       setError("Gagal membuat cerita. Coba lagi, ya!");
@@ -314,9 +316,14 @@ export default function ScanCharacterPage() {
             <button
               type="button"
               disabled={voiceName.isProcessing}
-              onClick={() =>
-                voiceName.isListening ? voiceName.stop() : voiceName.start()
-              }
+              onClick={() => {
+                if (voiceName.isStarting) return;
+                if (voiceName.isListening) {
+                  voiceName.stop();
+                } else {
+                  void voiceName.start();
+                }
+              }}
               className={`mt-3 flex h-[66px] w-full items-center justify-center gap-3 rounded-[18px] border-4 border-[#3a2316] pb-1 font-display text-[25px] text-[#3a2316] shadow-[0_5px_0_#3a2316] transition-transform active:translate-y-[2px] disabled:opacity-60 ${
                 voiceName.isListening
                   ? "bg-[#c93a28] text-white shadow-[0_5px_0_#3a2316,inset_0_-7px_0_0_#8f2418]"

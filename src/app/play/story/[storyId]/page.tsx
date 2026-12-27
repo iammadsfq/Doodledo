@@ -6,6 +6,7 @@ import { CharacterSprite } from "@/components/play/CharacterSprite";
 import { useSpeechRecognition } from "@/components/play/useSpeechRecognition";
 import {
   prefetchIndonesian,
+  prefetchIndonesianWords,
   speakIndonesian,
   stopSpeaking,
 } from "@/lib/speech/tts";
@@ -13,9 +14,15 @@ import { soundEngine } from "@/lib/audio/sound-engine";
 import { SoundToggleButton } from "@/components/play/PlaySoundController";
 import {
   evaluateLiveReading,
+  evaluateReading,
   normalizeWord,
   READING_PASS_THRESHOLD,
 } from "@/lib/speech/evaluator";
+import {
+  setCachedStory,
+  updateCachedStoryChapter,
+  useCachedStory,
+} from "@/lib/data/story-cache";
 import { CHAPTER_STAGE_LABELS } from "@/lib/story/stages";
 import type {
   CharacterAnimState,
@@ -24,14 +31,26 @@ import type {
   WordEvalResult,
 } from "@/types/doodledo";
 
+function getActiveChapterIndex(story: Story | null): number {
+  const chapters = story?.chapters ?? [];
+  if (!chapters.length) return 0;
+  const activeIdx = chapters.findIndex(
+    (c) => c.status === "active" || c.status === "read_passed",
+  );
+  return activeIdx >= 0 ? activeIdx : Math.max(0, chapters.length - 1);
+}
+
 export default function StoryChapterPage({
   params,
 }: {
   params: Promise<{ storyId: string }>;
 }) {
   const { storyId } = use(params);
-  const [story, setStory] = useState<Story | null>(null);
-  const [chapterIndex, setChapterIndex] = useState(0);
+  const story = useCachedStory(storyId);
+  const [selectedChapterIndex, setSelectedChapterIndex] = useState<
+    number | null
+  >(null);
+  const chapterIndex = selectedChapterIndex ?? getActiveChapterIndex(story);
   const [evalByChapter, setEvalByChapter] = useState<
     Record<
       number,
@@ -42,7 +61,6 @@ export default function StoryChapterPage({
       }
     >
   >({});
-  const [saving, setSaving] = useState(false);
   const [animState, setAnimState] = useState<CharacterAnimState>("idle");
 
   useEffect(() => {
@@ -51,14 +69,7 @@ export default function StoryChapterPage({
       .then(async (res) => {
         if (cancelled || !res.ok) return;
         const data = (await res.json()) as { story: Story };
-        setStory(data.story);
-        const chapters = data.story.chapters ?? [];
-        const activeIdx = chapters.findIndex(
-          (c) => c.status === "active" || c.status === "read_passed"
-        );
-        setChapterIndex(
-          activeIdx >= 0 ? activeIdx : Math.max(0, chapters.length - 1)
-        );
+        setCachedStory(data.story);
       });
     return () => {
       cancelled = true;
@@ -70,7 +81,24 @@ export default function StoryChapterPage({
 
   useEffect(() => {
     if (!chapter?.storyText) return;
-    void prefetchIndonesian(chapter.storyText, { rate: 0.85 });
+    const controller = new AbortController();
+    void prefetchIndonesian(chapter.storyText, {
+      rate: 0.85,
+      signal: controller.signal,
+    });
+    const chapterWords = chapter.storyText
+      .trim()
+      .split(/\s+/)
+      .map((w) => normalizeWord(w) || w)
+      .filter(Boolean);
+    void prefetchIndonesianWords(chapterWords, {
+      rate: 0.78,
+      concurrency: 3,
+      signal: controller.signal,
+    });
+    return () => {
+      controller.abort();
+    };
   }, [chapter?.id, chapter?.storyText]);
 
   useEffect(() => {
@@ -96,67 +124,83 @@ export default function StoryChapterPage({
   }, [chapter, evalByChapter]);
 
   const submitTranscript = useCallback(
-    async (spoken: string) => {
+    (spoken: string) => {
       if (!chapter || !spoken.trim()) return;
-      setSaving(true);
-      try {
-      const res = await fetch(`/api/child/chapters/${chapter.id}/reading`, {
+
+      // Evaluate instantaneously on the client (exact same algorithm as server)
+      // so the child sees green/orange words and "Hebat!" in 0ms, while DB
+      // persistence runs quietly in the background.
+      const localEval = evaluateReading(chapter.storyText, spoken, undefined, {
+        characterName: story?.characterName,
+      });
+
+      setEvalByChapter((prev) => ({
+        ...prev,
+        [chapter.id]: {
+          accuracy: localEval.accuracy,
+          passed: localEval.passed,
+          wordResults: localEval.wordResults,
+        },
+      }));
+      setAnimState(localEval.passed ? "celebrate" : "curious");
+      if (localEval.passed) {
+        soundEngine.playSuccess();
+      } else {
+        soundEngine.playGentleRetry();
+      }
+
+      if (story) {
+        const nextStatus =
+          chapter.status === "completed"
+            ? "completed"
+            : localEval.passed
+              ? "read_passed"
+              : chapter.status;
+        updateCachedStoryChapter(story.id, {
+          ...chapter,
+          status: nextStatus,
+          readAccuracy: localEval.accuracy,
+          readWordResults: localEval.wordResults,
+          readAttempts: chapter.readAttempts + 1,
+        });
+      }
+
+      void fetch(`/api/child/chapters/${chapter.id}/reading`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        keepalive: true,
         body: JSON.stringify({
           storyText: chapter.storyText,
           transcript: spoken,
           characterName: story?.characterName,
         }),
-      });
-        if (res.ok) {
-          const data = (await res.json()) as {
-            chapter: StoryChapter;
-            evaluation: {
-              accuracy: number;
-              passed: boolean;
-              wordResults: WordEvalResult[];
-            };
-          };
-          setEvalByChapter((prev) => ({
-            ...prev,
-            [chapter.id]: data.evaluation,
-          }));
-          setAnimState(data.evaluation.passed ? "celebrate" : "curious");
-          if (data.evaluation.passed) {
-            soundEngine.playSuccess();
-          } else {
-            soundEngine.playGentleRetry();
+      })
+        .then(async (res) => {
+          if (!res.ok || !story) return;
+          const data = (await res.json()) as { chapter?: StoryChapter };
+          if (data.chapter) {
+            updateCachedStoryChapter(story.id, data.chapter);
           }
-          setStory((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  chapters: prev.chapters?.map((c) =>
-                    c.id === data.chapter.id ? data.chapter : c
-                  ),
-                }
-              : prev
-          );
-        }
-      } finally {
-        setSaving(false);
-      }
+        })
+        .catch(() => {
+          // Local evaluation is already displayed; silent retry happens on next read
+        });
     },
-    [chapter, story?.characterName]
+    [chapter, story]
   );
 
   const stt = useSpeechRecognition({
     onFinalTranscript: submitTranscript,
     continuous: true,
+    liveFallback: true,
     expectedText: chapter?.storyText,
     characterName: story?.characterName,
   });
 
   const displayTokens = useMemo(() => {
     if (!chapter) return [];
-    // Live word-by-word highlighting while child is reading or right after Stop while saving
-    if (stt.isListening || stt.isProcessing || saving) {
+    // Live word-by-word highlighting while child is reading or right after Stop
+    if (stt.isListening || stt.isProcessing) {
       return evaluateLiveReading(chapter.storyText, stt.transcript, {
         characterName: story?.characterName,
       });
@@ -173,7 +217,6 @@ export default function StoryChapterPage({
   }, [
     chapter,
     evalResult,
-    saving,
     story?.characterName,
     stt.isListening,
     stt.isProcessing,
@@ -219,7 +262,8 @@ export default function StoryChapterPage({
   const stageLabel =
     CHAPTER_STAGE_LABELS[chapter.chapterNumber] ?? `Bab ${chapter.chapterNumber}`;
 
-  const isRecording = stt.isListening || stt.isProcessing;
+  const isChecking = stt.isProcessing;
+  const isRecording = stt.isListening || isChecking;
   const isFailed = Boolean(evalResult && !evalResult.passed && !isRecording);
   const isPassed = Boolean(canProceed && !isRecording);
 
@@ -271,7 +315,7 @@ export default function StoryChapterPage({
                   <button
                     type="button"
                     disabled={isLocked}
-                    onClick={() => setChapterIndex(idx)}
+                    onClick={() => setSelectedChapterIndex(idx)}
                     className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-4 border-[#3a2316] font-display text-[16px] leading-none transition-colors ${
                       isCurrent
                         ? "bg-[#ffc83d] text-[#3a2316]"
@@ -352,7 +396,9 @@ export default function StoryChapterPage({
                 <button
                   key={`${item.word}-${idx}`}
                   type="button"
-                  onClick={() => speakIndonesian(item.word, { rate: 0.78 })}
+                  onClick={() =>
+                    speakIndonesian(item.normalized || item.word, { rate: 0.78 })
+                  }
                   className={`transition-colors ${tokenClass}`}
                 >
                   {item.word}
@@ -366,7 +412,7 @@ export default function StoryChapterPage({
         {isRecording && (
           <div className="rounded-[16px] border-4 border-[#3a2316] bg-[#fff7e3] px-4 py-2.5 text-center">
             <p className="font-display text-[23px] leading-tight text-[#3a2316]">
-              {stt.isProcessing
+              {isChecking
                 ? "Memeriksa bacaanmu..."
                 : "Aku mendengarkan..."}
             </p>
@@ -427,8 +473,9 @@ export default function StoryChapterPage({
             <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
-                disabled={saving || stt.isProcessing}
+                disabled={isChecking}
                 onClick={() => {
+                  if (stt.isStarting) return;
                   stopSpeaking();
                   void stt.start();
                 }}
@@ -462,8 +509,9 @@ export default function StoryChapterPage({
             {/* Big Pill Mic / Stop Button */}
             <button
               type="button"
-              disabled={saving || stt.isProcessing}
+              disabled={isChecking}
               onClick={() => {
+                if (stt.isStarting) return;
                 if (stt.isListening) {
                   stt.stop();
                 } else {
@@ -491,7 +539,7 @@ export default function StoryChapterPage({
                     className="h-[46px] w-[46px] object-contain"
                   />
                   <span>
-                    {stt.isProcessing
+                    {isChecking
                       ? "Memeriksa..."
                       : isFailed
                         ? "Baca Lagi"

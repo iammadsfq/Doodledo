@@ -6,9 +6,50 @@ import { isTestMode } from "@/lib/supabase/env";
 export const runtime = "nodejs";
 
 const VOICE_NAME = "id-ID-GadisNeural";
-const MAX_CACHE_ENTRIES = 150;
+const MAX_CACHE_ENTRIES = 300;
 
 const audioCache = new Map<string, Uint8Array>();
+const inFlightSynth = new Map<string, Promise<Uint8Array>>();
+
+let warmTts: MsEdgeTTS | null = null;
+let warmTtsPromise: Promise<MsEdgeTTS> | null = null;
+
+async function getWarmEdgeTts(): Promise<MsEdgeTTS> {
+  if (warmTts) return warmTts;
+  if (warmTtsPromise) return warmTtsPromise;
+
+  const init = (async () => {
+    const client = new MsEdgeTTS({
+      connectionTimeoutMs: 6000,
+      synthesisTimeoutMs: 12000,
+    });
+    await client.setMetadata(
+      VOICE_NAME,
+      OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3,
+    );
+    warmTts = client;
+    return client;
+  })();
+
+  warmTtsPromise = init.finally(() => {
+    if (warmTtsPromise === init) warmTtsPromise = null;
+  });
+
+  return warmTtsPromise;
+}
+
+function resetWarmEdgeTts(failedClient?: MsEdgeTTS) {
+  if (failedClient && warmTts && warmTts !== failedClient) return;
+  const old = warmTts;
+  warmTts = null;
+  if (old) {
+    try {
+      old.close();
+    } catch {
+      // ignore close errors on stale socket
+    }
+  }
+}
 
 const bodySchema = z.object({
   text: z.string().trim().min(1).max(600),
@@ -39,17 +80,10 @@ async function synthesizeEdgeMp3(
   let lastError: unknown;
 
   for (let attempt = 0; attempt < 2; attempt++) {
-    const tts = new MsEdgeTTS({
-      connectionTimeoutMs: 6000,
-      synthesisTimeoutMs: 12000,
-    });
-
+    let client: MsEdgeTTS | undefined;
     try {
-      await tts.setMetadata(
-        VOICE_NAME,
-        OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3,
-      );
-      const { audioStream } = tts.toStream(text, {
+      client = await getWarmEdgeTts();
+      const { audioStream } = client.toStream(text, {
         rate: prosodyRate,
         pitch,
       });
@@ -66,8 +100,7 @@ async function synthesizeEdgeMp3(
       return new Uint8Array(buffer);
     } catch (err) {
       lastError = err;
-    } finally {
-      tts.close();
+      resetWarmEdgeTts(client);
     }
   }
 
@@ -103,13 +136,24 @@ export async function POST(request: Request) {
       });
     }
 
-    const mp3 = await synthesizeEdgeMp3(safeText, prosodyRate);
-
-    if (audioCache.size >= MAX_CACHE_ENTRIES) {
-      const oldestKey = audioCache.keys().next().value;
-      if (oldestKey) audioCache.delete(oldestKey);
+    let synthPromise = inFlightSynth.get(cacheKey);
+    if (!synthPromise) {
+      synthPromise = synthesizeEdgeMp3(safeText, prosodyRate)
+        .then((mp3) => {
+          if (audioCache.size >= MAX_CACHE_ENTRIES) {
+            const oldestKey = audioCache.keys().next().value;
+            if (oldestKey) audioCache.delete(oldestKey);
+          }
+          audioCache.set(cacheKey, mp3);
+          return mp3;
+        })
+        .finally(() => {
+          inFlightSynth.delete(cacheKey);
+        });
+      inFlightSynth.set(cacheKey, synthPromise);
     }
-    audioCache.set(cacheKey, mp3);
+
+    const mp3 = await synthPromise;
 
     return new NextResponse(Buffer.from(mp3), {
       status: 200,

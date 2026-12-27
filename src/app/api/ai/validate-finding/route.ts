@@ -22,9 +22,11 @@ export async function POST(request: Request) {
 
   try {
     const input = bodySchema.parse(await request.json());
-    const story = await getStoryWithChapters(input.storyId, {
-      childId: child.id,
-    });
+    const story = await getStoryWithChapters(
+      input.storyId,
+      { childId: child.id },
+      { includeFindingMedia: false },
+    );
     const chapter = story?.chapters?.find((c) => c.id === input.chapterId);
     if (!story || !chapter) {
       return NextResponse.json({ error: "Chapter not found" }, { status: 404 });

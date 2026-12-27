@@ -7,7 +7,15 @@ import { CharacterSprite } from "@/components/play/CharacterSprite";
 import { SoundToggleButton } from "@/components/play/PlaySoundController";
 import { Character3DViewer } from "@/components/play/Character3DViewer";
 import { openBackCameraStream } from "@/lib/media/camera";
-import { speakIndonesian, stopSpeaking } from "@/lib/speech/tts";
+import {
+  setCachedStory,
+  useCachedStory,
+} from "@/lib/data/story-cache";
+import {
+  prefetchIndonesian,
+  speakIndonesian,
+  stopSpeaking,
+} from "@/lib/speech/tts";
 import type { CharacterAnimState, Story } from "@/types/doodledo";
 
 export default function ArCharacterPage({
@@ -18,7 +26,7 @@ export default function ArCharacterPage({
   const { storyId } = use(params);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
-  const [story, setStory] = useState<Story | null>(null);
+  const story = useCachedStory(storyId);
   const [useFallback2d, setUseFallback2d] = useState(false);
   const [is3DMode, setIs3DMode] = useState(true);
   const [animState, setAnimState] = useState<CharacterAnimState>("idle");
@@ -32,12 +40,24 @@ export default function ArCharacterPage({
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
     fetch(`/api/child/stories/${storyId}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data: { story: Story } | null) => {
-        if (data?.story) setStory(data.story);
+        if (cancelled || !data?.story) return;
+        setCachedStory(data.story);
       });
+    return () => {
+      cancelled = true;
+    };
   }, [storyId]);
+
+  useEffect(() => {
+    if (!story?.characterName) return;
+    void prefetchIndonesian(
+      `Hai, aku ${story.characterName}! Aku mau main.`,
+    );
+  }, [story?.characterName]);
 
   const readyForCamera = Boolean(story) && !useFallback2d;
 

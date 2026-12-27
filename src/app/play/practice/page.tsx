@@ -104,6 +104,12 @@ export default function PracticeWordsPage() {
     unmastered[Math.min(activeIdx, Math.max(0, unmastered.length - 1))];
 
   useEffect(() => {
+    return () => {
+      stopSpeaking();
+    };
+  }, []);
+
+  useEffect(() => {
     if (!current?.word) return;
     void prefetchIndonesian(current.word, { rate: 0.92 });
     void prefetchIndonesian(current.word, { rate: 0.58 });
@@ -257,7 +263,7 @@ export default function PracticeWordsPage() {
               <div className="my-auto flex flex-col items-center text-center">
                 <button
                   type="button"
-                  onClick={() => speakIndonesian(current.word, { rate: 0.8 })}
+                  onClick={() => speakIndonesian(current.word, { rate: 0.92 })}
                   className="break-words font-kid text-[46px] font-bold leading-[1.15] text-[#3a2316] sm:text-[52px]"
                 >
                   {current.word}
@@ -347,6 +353,7 @@ export default function PracticeWordsPage() {
                 type="button"
                 disabled={stt.isProcessing}
                 onClick={() => {
+                  if (stt.isStarting) return;
                   if (stt.isListening) {
                     stt.stop();
                   } else {
