@@ -474,26 +474,20 @@ export async function validateTreasureHuntPhoto(input: {
 export async function transcribeChildAudio(
   audioBase64: string,
   mimeType: string,
-  context?: { expectedText?: string; characterName?: string },
+  context?: { characterName?: string },
 ): Promise<string> {
   const ai = getClient();
   if (!ai) return "";
 
   try {
     const promptParts = [
-      "Dengarkan audio bacaan nyaring anak usia 5-7 tahun berbahasa Indonesia ini.",
-      "Tugasmu: tentukan apakah anak benar-benar mengucapkan kata-kata, lalu transkripsikan HANYA kata yang benar-benar terdengar di audio.",
-      "ATURAN KETAT: Jika audio hanya berisi hening, napas, ketukan, atau suara latar ruangan tanpa ucapan manusia yang jelas, set hasSpeech=false dan transcript=\"\". DILARANG KERAS menyalin atau mengarang kata dari teks referensi jika tidak benar-benar diucapkan di audio.",
+      "Transkripsikan secara verbatim (persis kata demi kata) ucapan Bahasa Indonesia yang terdengar di audio anak usia 5-7 tahun ini.",
+      "ATURAN KETAT: Tuliskan HANYA kata-kata yang benar-benar jelas terdengar di audio. JANGAN mengarang, melengkapi, atau meneruskan kalimat yang tidak diucapkan. Jika audio hanya berisi hening, napas, ketukan, atau suara latar ruangan tanpa ucapan manusia yang jelas, set hasSpeech=false dan transcript=\"\".",
     ];
 
     if (context?.characterName?.trim()) {
       promptParts.push(
-        `Catatan nama tokoh dalam cerita: "${context.characterName.trim()}". Jika anak mengucapkan bunyi yang jelas merujuk ke nama tokoh ini, tuliskan ejaan nama tokoh tersebut.`,
-      );
-    }
-    if (context?.expectedText?.trim()) {
-      promptParts.push(
-        `Teks referensi (HANYA untuk membantu ejaan kata yang memang terdengar diucapkan, JANGAN disalin kalau tidak diucapkan): "${context.expectedText.trim()}".`,
+        `Catatan ejaan nama khusus: jika pembicara benar-benar mengucapkan bunyi yang merujuk ke nama "${context.characterName.trim()}", gunakan ejaan tersebut (JANGAN tuliskan jika tidak diucapkan).`,
       );
     }
     promptParts.push(

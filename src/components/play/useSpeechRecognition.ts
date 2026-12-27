@@ -123,7 +123,7 @@ function extractSessionTranscript(
 
 async function requestGeminiTranscription(
   blob: Blob,
-  context: { expectedText?: string; characterName?: string },
+  context: { characterName?: string },
   externalSignal?: AbortSignal,
 ): Promise<string> {
   const controller = new AbortController();
@@ -139,7 +139,6 @@ async function requestGeminiTranscription(
       body: JSON.stringify({
         audioBase64,
         mimeType: blob.type || "audio/webm",
-        expectedText: context.expectedText,
         characterName: context.characterName,
       }),
       signal: controller.signal,
@@ -209,6 +208,7 @@ export function useSpeechRecognition(options?: {
   const liveInFlightRef = useRef(false);
   const hasNewVoiceRef = useRef(false);
   const lastLiveChunksRef = useRef(0);
+  const recordingStartMsRef = useRef(0);
 
   const isStartingRef = useRef(false);
   const isListeningRef = useRef(false);
@@ -462,6 +462,7 @@ export function useSpeechRecognition(options?: {
       chunksRef.current = [];
       hasNewVoiceRef.current = false;
       lastLiveChunksRef.current = 0;
+      recordingStartMsRef.current = Date.now();
 
       recorder.ondataavailable = (e) => {
         if (e.data.size > 0) chunksRef.current.push(e.data);
@@ -530,17 +531,24 @@ export function useSpeechRecognition(options?: {
           void requestGeminiTranscription(
             snapshotBlob,
             {
-              expectedText: expectedTextRef.current,
               characterName: characterNameRef.current,
             },
             abort.signal,
           )
             .then((liveText) => {
               if (abort.signal.aborted || manualStopRef.current) return;
-              if (liveText) {
-                latestTextRef.current = liveText;
-                setTranscript(liveText);
-              }
+              if (!liveText) return;
+              // Physical speech-rate sanity check (guards against audio hallucination spikes)
+              const elapsedSec = Math.max(
+                1,
+                (Date.now() - recordingStartMsRef.current) / 1000,
+              );
+              const liveWordCount = liveText.split(/\s+/).filter(Boolean).length;
+              const maxPlausibleWords = Math.max(8, Math.ceil(elapsedSec * 5.5) + 4);
+              if (liveWordCount > maxPlausibleWords) return;
+
+              latestTextRef.current = liveText;
+              setTranscript(liveText);
             })
             .finally(() => {
               liveInFlightRef.current = false;
@@ -606,7 +614,6 @@ export function useSpeechRecognition(options?: {
 
           const text =
             (await requestGeminiTranscription(blob, {
-              expectedText: expectedTextRef.current,
               characterName: characterNameRef.current,
             })) || liveSnapshot;
 
