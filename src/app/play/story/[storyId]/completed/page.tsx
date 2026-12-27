@@ -27,7 +27,7 @@ export default function CompletedStoryPage({
 
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/child/stories/${storyId}`)
+    fetch(`/api/child/stories/${storyId}?includeMedia=1`)
       .then(async (res) => {
         if (cancelled) return;
         if (res.status === 401) {
@@ -190,12 +190,9 @@ export default function CompletedStoryPage({
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img
-                      src={story.characterImageUrl}
-                      alt={`Bab ${ch.chapterNumber}`}
-                      className="h-10 w-10 object-contain opacity-85"
-                    />
+                    <span className="px-1 text-center font-kid text-[11px] font-bold leading-tight text-[#5e4630] line-clamp-2">
+                      {ch.clueHighlight || ch.targetObjectName}
+                    </span>
                   )}
                 </div>
                 <span className="font-display text-[18px] leading-none text-[#3a2316]">

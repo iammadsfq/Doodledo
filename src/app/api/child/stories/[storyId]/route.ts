@@ -3,7 +3,7 @@ import { requireActiveChild } from "@/lib/auth/require-child";
 import { getStoryWithChapters } from "@/lib/data/store";
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ storyId: string }> },
 ) {
   const child = await requireActiveChild();
@@ -17,10 +17,13 @@ export async function GET(
     return NextResponse.json({ error: "Invalid story id" }, { status: 400 });
   }
 
+  const url = new URL(request.url);
+  const includeFindingMedia = url.searchParams.get("includeMedia") === "1";
+
   const story = await getStoryWithChapters(
     id,
     { childId: child.id },
-    { includeFindingMedia: false },
+    { includeFindingMedia },
   );
   if (!story) {
     return NextResponse.json({ error: "Story not found" }, { status: 404 });
