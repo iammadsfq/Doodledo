@@ -8,7 +8,9 @@ const bodySchema = z.object({
   audioBase64: z.string().min(10).max(8_500_000),
   mimeType: z
     .string()
-    .regex(/^audio\/[a-z0-9.+-]+$/i)
+    .trim()
+    .max(80)
+    .regex(/^audio\/[a-z0-9.+-]+(?:\s*;\s*codecs=[a-z0-9.,_-]+)?$/i)
     .default("audio/webm"),
   characterName: z.string().max(40).optional(),
 });

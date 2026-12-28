@@ -306,8 +306,15 @@ async function uploadMediaIfSupabase(
   fileKey: string,
   dataUrl: string,
 ): Promise<string> {
+  if (!dataUrl.startsWith("data:")) {
+    if (dataUrl.startsWith("/demo/") || dataUrl.startsWith("/assets/")) {
+      return dataUrl;
+    }
+    throw new Error("Sumber gambar tidak diizinkan.");
+  }
+
   const admin = createSupabaseAdminClient();
-  if (!admin || !dataUrl.startsWith("data:")) return dataUrl;
+  if (!admin) return dataUrl;
 
   const { buffer, mime, ext } = dataUrlToBuffer(dataUrl);
   const objectPath = `${parentId}/${childId}/${folder}/${fileKey}.${ext}`;
