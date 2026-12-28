@@ -484,9 +484,9 @@ export async function validateTreasureHuntPhoto(input: {
             { inlineData: { mimeType, data } },
             {
               text: [
-                `Periksa apakah foto ini menampilkan "${input.targetObjectName}" untuk anak usia 5-7 tahun.`,
-                `ATURAN PENCOCOKAN RAMAH ANAK: Fokus pada benda utamanya saja dan JANGAN kaku dengan kata sifat ukuran, bahan, warna tambahan, atau lokasi. Contohnya: jika targetnya "gelas kecil", foto gelas ukuran apa saja (besar/sedang/kecil) tetap COCOK (matched: true); jika targetnya "sendok logam", sendok plastik/biasa tetap COCOK; jika targetnya "lampu meja", lampu apa saja tetap COCOK.`,
-                `Jika target berupa kategori/ciri (misalnya "benda berbentuk bulat", "benda yang mengkilap", "benda yang empuk", atau "benda berwarna ..."), anggap cocok (matched: true) untuk benda nyata apa pun di foto yang memenuhi ciri/kategori tersebut, tidak terbatas pada contoh di dalam kurung.`,
+                `Periksa apakah foto ini menampilkan "${input.targetObjectName}".`,
+                `ATURAN PENCOCOKAN FLEKSIBEL: Terima SEMUA benda yang benar-benar sesuai dengan target (tidak perlu benda khusus anak — benda dewasa, barang rumah tangga biasa, ukuran besar/kecil, bahan, warna, merek, atau bentuk apa pun tetap COCOK / matched: true). Fokus pada benda utamanya saja dan JANGAN kaku dengan kata sifat ukuran, bahan, warna tambahan, atau lokasi. Contohnya: jika targetnya "gelas", gelas apa saja (kecil/besar/plastik/kaca/mug) tetap COCOK; jika targetnya "sepatu", sepatu anak maupun dewasa tetap COCOK; jika targetnya "lampu", lampu apa saja tetap COCOK.`,
+                `Jika target berupa kategori/ciri (misalnya "benda berbentuk bulat", "benda yang mengkilap", "benda yang empuk", atau "benda berwarna ..."), anggap cocok (matched: true) untuk benda apa pun di foto yang memenuhi ciri/kategori tersebut, tidak terbatas pada contoh di dalam kurung.`,
                 `ATURAN FEEDBACK (AKAN DIBACAKAN SUARA): Jika matched=true, puji anak secara hangat. Jika matched=false, berikan 1 kalimat penyemangat singkat (boleh sebut benda di foto yang belum cocok) dan DILARANG KERAS membocorkan contoh jawaban benda (JANGAN sebut kata "seperti...", "misalnya...", atau daftar benda di dalam tanda kurung) karena anak akan membuka petunjuk bertingkat sendiri.`,
                 "Balas HANYA JSON valid:",
                 `{"matched":true|false,"confidence":0.0-1.0,"detectedObject":"nama benda yang terlihat","feedback":"1 kalimat pendek ramah anak dalam Bahasa Indonesia"}`,
