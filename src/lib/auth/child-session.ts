@@ -1,7 +1,9 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
+import { isTestMode } from "@/lib/supabase/env";
 
 const COOKIE_NAME = "doodledo_child_session";
+const DEV_FALLBACK_SECRET = "doodledo-dev-secret-change-in-prod";
 
 export interface ChildSessionPayload {
   childId: number;
@@ -10,9 +12,20 @@ export interface ChildSessionPayload {
 }
 
 function getSecret(): string {
-  return (
-    process.env.CHILD_SESSION_SECRET || "doodledo-dev-secret-change-in-prod"
-  );
+  const configured = process.env.CHILD_SESSION_SECRET?.trim();
+  if (process.env.NODE_ENV === "production" && !isTestMode()) {
+    if (
+      !configured ||
+      configured === DEV_FALLBACK_SECRET ||
+      configured.length < 32
+    ) {
+      throw new Error(
+        "CHILD_SESSION_SECRET must be configured with a strong secret (>= 32 chars) in production.",
+      );
+    }
+    return configured;
+  }
+  return configured || DEV_FALLBACK_SECRET;
 }
 
 function sign(data: string): string {

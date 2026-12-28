@@ -275,18 +275,28 @@ function computeSummary(
   };
 }
 
+const ALLOWED_UPLOAD_MIMES: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+};
+const MAX_UPLOAD_IMAGE_BYTES = 5 * 1024 * 1024;
+
 function dataUrlToBuffer(dataUrl: string): { buffer: Buffer; mime: string; ext: string } {
   const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
   if (!match) {
-    return {
-      buffer: Buffer.from(dataUrl, "base64"),
-      mime: "image/webp",
-      ext: "webp",
-    };
+    throw new Error("Format gambar tidak valid.");
   }
-  const mime = match[1];
-  const ext = mime.includes("png") ? "png" : mime.includes("jpeg") ? "jpg" : "webp";
-  return { buffer: Buffer.from(match[2], "base64"), mime, ext };
+  const mime = match[1].trim().toLowerCase();
+  const ext = ALLOWED_UPLOAD_MIMES[mime];
+  if (!ext) {
+    throw new Error("Tipe file gambar tidak didukung.");
+  }
+  const buffer = Buffer.from(match[2], "base64");
+  if (buffer.byteLength === 0 || buffer.byteLength > MAX_UPLOAD_IMAGE_BYTES) {
+    throw new Error("Ukuran gambar melebihi batas maksimum 5 MB.");
+  }
+  return { buffer, mime, ext };
 }
 
 async function uploadMediaIfSupabase(
@@ -1094,6 +1104,58 @@ export async function getRecentStoryContextForChild(
   };
 }
 
+export async function getChapterStoryContextForChild(input: {
+  chapterId: number;
+  childId: number;
+  parentId: string;
+}): Promise<{ storyText: string; characterName?: string } | null> {
+  if (isSupabaseAdminConfigured()) {
+    const admin = createSupabaseAdminClient()!;
+    const { data: chapter } = await admin
+      .from("story_chapters")
+      .select("story_text, story_id")
+      .eq("id", input.chapterId)
+      .eq("parent_id", input.parentId)
+      .maybeSingle();
+
+    if (!chapter) return null;
+
+    const { data: story } = await admin
+      .from("stories")
+      .select("child_id, character_name")
+      .eq("id", chapter.story_id)
+      .eq("parent_id", input.parentId)
+      .maybeSingle();
+
+    if (!story || Number(story.child_id) !== input.childId) return null;
+
+    return {
+      storyText: String(chapter.story_text ?? ""),
+      characterName:
+        typeof story.character_name === "string"
+          ? story.character_name
+          : undefined,
+    };
+  }
+
+  const db = loadLocalDb();
+  const chapter = db.chapters.find(
+    (c) => c.id === input.chapterId && c.parentId === input.parentId,
+  );
+  if (!chapter) return null;
+  const story = db.stories.find(
+    (s) =>
+      s.id === chapter.storyId &&
+      s.parentId === input.parentId &&
+      s.childId === input.childId,
+  );
+  if (!story) return null;
+  return {
+    storyText: chapter.storyText,
+    characterName: story.characterName,
+  };
+}
+
 export async function recordChapterReading(input: {
   chapterId: number;
   childId: number;
@@ -1641,7 +1703,7 @@ export async function deleteStoryByParent(
     const admin = createSupabaseAdminClient()!;
     const { data: story } = await admin
       .from("stories")
-      .select("id, character_image_path")
+      .select("id, child_id, character_image_path")
       .eq("id", storyId)
       .eq("parent_id", parentId)
       .maybeSingle();
@@ -1649,12 +1711,27 @@ export async function deleteStoryByParent(
 
     const { data: chs } = await admin
       .from("story_chapters")
-      .select("finding_image_path")
+      .select("id, finding_image_path")
       .eq("story_id", storyId);
+
+    const chapterIds = (chs ?? []).map((c) => Number(c.id));
+    const failedPaths: string[] = [];
+    if (story.child_id && chapterIds.length > 0) {
+      const prefix = `${parentId}/${story.child_id}/failed-findings`;
+      const { data: failedFiles } = await admin.storage
+        .from("doodledo-media")
+        .list(prefix, { limit: 1000 });
+      for (const f of failedFiles ?? []) {
+        if (chapterIds.some((cid) => f.name.startsWith(`ch-${cid}-`))) {
+          failedPaths.push(`${prefix}/${f.name}`);
+        }
+      }
+    }
 
     const paths = [
       story.character_image_path,
       ...(chs ?? []).map((c) => c.finding_image_path),
+      ...failedPaths,
     ].filter((p): p is string => Boolean(p && !p.startsWith("/") && !p.startsWith("data:")));
 
     if (paths.length > 0) {
@@ -1684,20 +1761,34 @@ export async function deleteAllChildDataByParent(parentId: string): Promise<void
   if (isSupabaseAdminConfigured()) {
     const admin = createSupabaseAdminClient()!;
 
-    const [{ data: stories }, { data: chapters }] = await Promise.all([
-      admin
-        .from("stories")
-        .select("character_image_path")
-        .eq("parent_id", parentId),
-      admin
-        .from("story_chapters")
-        .select("finding_image_path")
-        .eq("parent_id", parentId),
-    ]);
+    const [{ data: stories }, { data: chapters }, { data: children }] =
+      await Promise.all([
+        admin
+          .from("stories")
+          .select("character_image_path")
+          .eq("parent_id", parentId),
+        admin
+          .from("story_chapters")
+          .select("finding_image_path")
+          .eq("parent_id", parentId),
+        admin.from("children").select("id").eq("parent_id", parentId),
+      ]);
+
+    const failedPaths: string[] = [];
+    for (const childRow of children ?? []) {
+      const prefix = `${parentId}/${childRow.id}/failed-findings`;
+      const { data: failedFiles } = await admin.storage
+        .from("doodledo-media")
+        .list(prefix, { limit: 1000 });
+      for (const f of failedFiles ?? []) {
+        if (f.name) failedPaths.push(`${prefix}/${f.name}`);
+      }
+    }
 
     const paths = [
       ...(stories ?? []).map((s) => s.character_image_path),
       ...(chapters ?? []).map((c) => c.finding_image_path),
+      ...failedPaths,
     ].filter(
       (p): p is string =>
         Boolean(p && !p.startsWith("/") && !p.startsWith("data:")),

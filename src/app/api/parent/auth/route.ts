@@ -14,6 +14,7 @@ import {
   isSupabaseAdminConfigured,
   isSupabaseConfigured,
 } from "@/lib/supabase/env";
+import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 
 const bodySchema = z.object({
   mode: z.enum(["demo", "login", "signup"]),
@@ -47,6 +48,18 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const ip = getClientIp(request);
+  const rl = checkRateLimit(`parent-auth:${ip}`, {
+    limit: 20,
+    windowMs: 10 * 60_000,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi." },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } },
+    );
+  }
+
   try {
     const raw = await request.json();
     const parsed = bodySchema.safeParse(raw);
@@ -57,10 +70,17 @@ export async function POST(request: Request) {
 
     const body = parsed.data;
 
-    if (!isSupabaseConfigured() || body.mode === "demo") {
+    if (!isSupabaseConfigured()) {
       await setDemoParentCookie(body.email || DEMO_PARENT_EMAIL);
       const user = await getParentUser();
       return NextResponse.json({ user });
+    }
+
+    if (body.mode === "demo") {
+      return NextResponse.json(
+        { error: "Mode demo tidak tersedia pada server produksi." },
+        { status: 403 },
+      );
     }
 
     const supabase = await createSupabaseServerClient();

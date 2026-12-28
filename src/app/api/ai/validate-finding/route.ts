@@ -7,20 +7,32 @@ import {
   recordChapterHunt,
 } from "@/lib/data/store";
 import { validateTreasureHuntPhoto } from "@/lib/ai/gemini";
+import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 
 const bodySchema = z.object({
   storyId: z.number().int().positive(),
   chapterId: z.number().int().positive(),
   /** Face-blurred photo sent exclusively to AI Vision for object validation. */
-  imageDataUrl: z.string().min(5),
+  imageDataUrl: z.string().min(5).max(7_000_000),
   /** Clean EXIF-stripped photo shown in child/parent UI & stored in private album. */
-  displayImageDataUrl: z.string().min(5).optional(),
+  displayImageDataUrl: z.string().min(5).max(7_000_000).optional(),
 });
 
 export async function POST(request: Request) {
   const child = await requireActiveChild();
   if (!child) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const rl = checkRateLimit(`ai-validate:${getClientIp(request)}`, {
+    limit: 30,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Terlalu banyak permintaan. Coba sebentar lagi." },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } },
+    );
   }
 
   try {

@@ -2,11 +2,14 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireActiveChild } from "@/lib/auth/require-child";
 import { evaluateReading } from "@/lib/speech/evaluator";
-import { recordChapterReading } from "@/lib/data/store";
+import {
+  getChapterStoryContextForChild,
+  recordChapterReading,
+} from "@/lib/data/store";
 
 const bodySchema = z.object({
-  storyText: z.string().min(1),
-  transcript: z.string(),
+  storyText: z.string().max(4000).optional(),
+  transcript: z.string().max(4000),
   characterName: z.string().max(40).optional(),
 });
 
@@ -26,12 +29,26 @@ export async function POST(
   }
 
   try {
-    const { storyText, transcript, characterName } = bodySchema.parse(
+    const { transcript, characterName } = bodySchema.parse(
       await request.json(),
     );
-    const evaluation = evaluateReading(storyText, transcript, undefined, {
-      characterName,
+    const chapterCtx = await getChapterStoryContextForChild({
+      chapterId: id,
+      childId: child.id,
+      parentId: child.parentId,
     });
+    if (!chapterCtx) {
+      return NextResponse.json({ error: "Chapter not found" }, { status: 404 });
+    }
+
+    const evaluation = evaluateReading(
+      chapterCtx.storyText,
+      transcript,
+      undefined,
+      {
+        characterName: chapterCtx.characterName ?? characterName,
+      },
+    );
 
     const chapter = await recordChapterReading({
       chapterId: id,

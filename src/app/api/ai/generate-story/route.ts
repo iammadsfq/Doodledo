@@ -7,6 +7,7 @@ import {
   createStoryWithChapters,
   getRecentStoryContextForChild,
 } from "@/lib/data/store";
+import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 
 const bodySchema = z.object({
   characterName: z.string().min(1).max(32),
@@ -16,7 +17,7 @@ const bodySchema = z.object({
   visualTraits: z.array(z.string()).optional(),
   mood: z.string().optional(),
   localHour: z.number().int().min(0).max(23).optional(),
-  characterImageDataUrl: z.string().min(5),
+  characterImageDataUrl: z.string().min(5).max(7_000_000),
   characterRig: z.unknown().optional(),
 });
 
@@ -24,6 +25,17 @@ export async function POST(request: Request) {
   const child = await requireActiveChild();
   if (!child) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const rl = checkRateLimit(`ai-story:${getClientIp(request)}`, {
+    limit: 30,
+    windowMs: 60_000,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Terlalu banyak permintaan. Coba sebentar lagi." },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } },
+    );
   }
 
   try {

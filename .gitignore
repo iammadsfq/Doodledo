@@ -34,3 +34,5 @@ next-env.d.ts
 /blob-report/
 .vercel
 .env*
+
+!.env.example

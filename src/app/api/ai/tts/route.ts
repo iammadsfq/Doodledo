@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
 import { z } from "zod";
 import { isTestMode } from "@/lib/supabase/env";
+import { requireActiveChild } from "@/lib/auth/require-child";
+import { getParentUser } from "@/lib/auth/parent-session";
+import { checkRateLimit, getClientIp } from "@/lib/security/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -114,6 +117,24 @@ export async function POST(request: Request) {
       { status: 503 },
     );
   }
+
+  const [child, parent] = await Promise.all([
+    requireActiveChild(),
+    getParentUser(),
+  ]);
+  if (!child && !parent) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const ip = getClientIp(request);
+  const rl = checkRateLimit(`tts:${ip}`, { limit: 90, windowMs: 60_000 });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Terlalu banyak permintaan suara. Coba sebentar lagi." },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } },
+    );
+  }
+
   try {
     const parsed = bodySchema.parse(await request.json());
     const safeText = escapeXml(parsed.text);
@@ -130,7 +151,7 @@ export async function POST(request: Request) {
         status: 200,
         headers: {
           "Content-Type": "audio/mpeg",
-          "Cache-Control": "public, max-age=86400",
+          "Cache-Control": "private, max-age=86400",
           "X-TTS-Cache": "HIT",
         },
       });
