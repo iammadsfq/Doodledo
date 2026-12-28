@@ -58,7 +58,7 @@ Aplikasi mendukung **Mode Demo Lokal** (tanpa perlu konfigurasi `.env.local`) ma
 ### 1. Clone Repositori & Masuk ke Folder Project
 
 ```bash
-git clone <url-repositori-publik>
+git clone https://github.com/iammadsfq/Doodledo.git
 cd Doodledo
 ```
 
