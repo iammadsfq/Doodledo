@@ -156,13 +156,15 @@ export default function TreasureHuntPage({
       setResult(null);
 
       try {
-        const cleanDataUrl =
-          typeof source === "string" && source.startsWith("/demo/")
-            ? source
-            : (await sanitizeFindingPhoto(source)).dataUrl;
+        const isDemoAsset =
+          typeof source === "string" && source.startsWith("/demo/");
+        const sanitized = isDemoAsset
+          ? { dataUrl: source, displayDataUrl: source, facesBlurred: 0 }
+          : await sanitizeFindingPhoto(source);
 
         if (!mountedRef.current) return;
-        setCapturedPhoto(cleanDataUrl);
+        // Show clean unblurred photo in UI; send face-blurred photo to Gemini AI
+        setCapturedPhoto(sanitized.displayDataUrl);
 
         const res = await fetch("/api/ai/validate-finding", {
           method: "POST",
@@ -170,7 +172,8 @@ export default function TreasureHuntPage({
           body: JSON.stringify({
             storyId: story.id,
             chapterId: chapter.id,
-            imageDataUrl: cleanDataUrl,
+            imageDataUrl: sanitized.dataUrl,
+            displayImageDataUrl: sanitized.displayDataUrl,
           }),
         });
         if (!mountedRef.current) return;

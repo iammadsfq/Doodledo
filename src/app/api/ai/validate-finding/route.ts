@@ -11,7 +11,10 @@ import { validateTreasureHuntPhoto } from "@/lib/ai/gemini";
 const bodySchema = z.object({
   storyId: z.number().int().positive(),
   chapterId: z.number().int().positive(),
+  /** Face-blurred photo sent exclusively to AI Vision for object validation. */
   imageDataUrl: z.string().min(5),
+  /** Clean EXIF-stripped photo shown in child/parent UI & stored in private album. */
+  displayImageDataUrl: z.string().min(5).optional(),
 });
 
 export async function POST(request: Request) {
@@ -40,16 +43,17 @@ export async function POST(request: Request) {
       attemptNumber,
     });
 
+    const storedPhotoUrl = input.displayImageDataUrl ?? input.imageDataUrl;
     const settings = await getParentSettings(child.parentId);
     const recorded = await recordChapterHunt({
       chapterId: chapter.id,
       childId: child.id,
       parentId: child.parentId,
       passed: validation.matched,
-      findingImageDataUrl: validation.matched ? input.imageDataUrl : undefined,
+      findingImageDataUrl: validation.matched ? storedPhotoUrl : undefined,
       failedImageDataUrl:
         !validation.matched && !settings.deleteRawPhotos
-          ? input.imageDataUrl
+          ? storedPhotoUrl
           : undefined,
     });
 

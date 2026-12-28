@@ -288,7 +288,7 @@ export async function sanitizeFindingPhoto(
   input: File | string,
   maxWidth = 1080,
   quality = 0.82,
-): Promise<{ dataUrl: string; facesBlurred: number }> {
+): Promise<{ dataUrl: string; displayDataUrl: string; facesBlurred: number }> {
   const src = typeof input === "string" ? input : await fileToDataUrl(input);
 
   try {
@@ -302,15 +302,21 @@ export async function sanitizeFindingPhoto(
     canvas.height = height;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) {
+      const fallbackUrl = await stripExifAndCompress(src, maxWidth, quality);
       return {
-        dataUrl: await stripExifAndCompress(src, maxWidth, quality),
+        dataUrl: fallbackUrl,
+        displayDataUrl: fallbackUrl,
         facesBlurred: 0,
       };
     }
 
     ctx.drawImage(img, 0, 0, width, height);
 
+    // Clean EXIF-stripped photo for child UI & parent album display
+    const displayDataUrl = canvas.toDataURL("image/webp", quality);
+    let aiDataUrl = displayDataUrl;
     let facesBlurred = 0;
+
     // Skip face detection on tiny placeholder/1x1 test images
     if (width >= 48 && height >= 48) {
       const detector = await withTimeout(
@@ -344,6 +350,7 @@ export async function sanitizeFindingPhoto(
                 pixelateEllipseInImageData(imgData.data, width, height, box);
               }
               ctx.putImageData(imgData, 0, 0);
+              aiDataUrl = canvas.toDataURL("image/webp", quality);
               facesBlurred = verifiedBoxes.length;
             }
           }
@@ -354,12 +361,15 @@ export async function sanitizeFindingPhoto(
     }
 
     return {
-      dataUrl: canvas.toDataURL("image/webp", quality),
+      dataUrl: aiDataUrl,
+      displayDataUrl,
       facesBlurred,
     };
   } catch {
+    const fallbackUrl = await stripExifAndCompress(src, maxWidth, quality);
     return {
-      dataUrl: await stripExifAndCompress(src, maxWidth, quality),
+      dataUrl: fallbackUrl,
+      displayDataUrl: fallbackUrl,
       facesBlurred: 0,
     };
   }
